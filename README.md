@@ -2,7 +2,7 @@
 
 How well can a motor be modeled? Well enough to keep a robot arm moving smoothly when its load suddenly changes?
 
-A small gearmotor swings an arm that picks up a weight on the way up and sets it down on the way down. A MATLAB model predicts the current and voltage the motor needs, then uses changes in current to adjust the voltage and hold the speed. The encoder is only used to build the model and check the results.
+A small gearmotor swings an arm that picks up a weight on the way up and sets it down on the way down. A MATLAB model predicts the current and voltage the motor needs, then uses changes in current to adjust the voltage and hold the speed. The encoder is only used to build the model and check the results... Though I have an idea for how I could gather the data differently, only using endpoints, to eliminate the encoder in the training phase as well.
 
 **Status:** the model and controllers run start to finish in simulation. All results here are simulated. The real rig has not been built or tested yet.
 
