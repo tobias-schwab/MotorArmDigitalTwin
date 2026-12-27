@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Modeling Motor Behavior: interactive swing</title>
+<meta name="description" content="Move a simulated robot arm and follow its speed, current and voltage as it picks up and sets down a weight without encoder feedback.">
+
+<style>
+  :root {
+    --cardinal:  #9E1B2B;
+    --moonstone: #3F87A6;
+    --charcoal:  #3F4249;
+    --ink:       #1E2024;
+    --muted:     #5C6068;
+    --rule:      #D9DBDF;
+    --grid:      #E8E9EC;
+    --paper:     #FFFFFF;
+    color-scheme: light;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 16px/1.5 "Helvetica Neue", Helvetica, Arial, sans-serif;
+  }
+
+  main { max-width: 1240px; margin: 0 auto; padding: 28px 28px 40px; }
+
+  header { border-bottom: 3px solid var(--cardinal); padding-bottom: 16px; margin-bottom: 24px; }
+  h1 { margin: 0 0 6px; font-size: 28px; line-height: 1.2; }
+  h2 { margin: 0 0 6px; font-size: 16px; }
+  p  { margin: 0; }
+  header p { max-width: 78ch; color: var(--muted); }
+  a { color: var(--cardinal); }
+
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 36px; }
+
+  /* Arm and controls */
+
+  .status { font-weight: 700; font-size: 18px; min-height: 27px; }
+  #rig { display: block; width: 100%; height: auto; max-height: 440px; }
+
+  .controls { display: grid; grid-template-columns: 92px 1fr 62px; gap: 14px; align-items: center; margin-top: 8px; }
+  .controls output { text-align: right; font-variant-numeric: tabular-nums; }
+  .wide { grid-column: 2 / 4; }
+
+  input[type=range] { width: 100%; height: 28px; margin: 0; accent-color: var(--cardinal); cursor: pointer; }
+
+  .choices { display: flex; flex-wrap: wrap; border: 1px solid var(--charcoal); border-radius: 4px; overflow: hidden; }
+  .choices label { flex: 1 1 auto; position: relative; }
+  .choices input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+  .choices span { display: block; padding: 8px 10px; text-align: center; white-space: nowrap; font-size: 15px; }
+  .choices label + label span { border-left: 1px solid var(--charcoal); }
+  .choices input:checked + span { background: var(--charcoal); color: #fff; }
+  .choices input:focus-visible + span { outline: 3px solid var(--moonstone); outline-offset: -3px; }
+
+  .playback { display: flex; gap: 10px; }
+  button, select { font: inherit; font-size: 15px; padding: 8px 14px; border-radius: 4px; border: 1px solid var(--charcoal); background: #fff; color: var(--ink); cursor: pointer; }
+  button { background: var(--cardinal); border-color: var(--cardinal); color: #fff; min-width: 96px; font-weight: 700; }
+  button:focus-visible, select:focus-visible, input[type=range]:focus-visible, a:focus-visible { outline: 3px solid var(--moonstone); outline-offset: 2px; }
+
+  /* Graphs */
+
+  .key { display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: 14px; color: var(--muted); margin-bottom: 8px; }
+  .key i { display: inline-block; width: 24px; height: 0; border-top: 3px solid; vertical-align: 4px; margin-right: 6px; }
+
+  .graph { margin-bottom: 6px; }
+  .graph h2 { font-size: 15px; margin: 0; }
+  .graph h2 span { font-variant-numeric: tabular-nums; }
+  .graph svg { display: block; width: 100%; touch-action: pan-y; cursor: ew-resize; }
+  .graph text { font-size: 12px; fill: var(--muted); }
+
+  /* Comparison */
+
+  .compare { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--rule); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 36px; }
+  .compare p { color: var(--muted); }
+  .compare p + p { margin-top: 10px; }
+
+  .eq { display: block; margin-top: 8px; font: 20px/1.4 "Times New Roman", Times, serif; color: var(--ink); }
+
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 15px; }
+  th, td { text-align: left; padding: 8px 14px 8px 8px; border-bottom: 1px solid var(--rule); }
+  thead th { font-size: 14px; color: var(--muted); font-weight: 400; }
+  tbody th { font-weight: 400; }
+  tr.active th, tr.active td { font-weight: 700; background: #F7ECEE; }
+
+  @media (max-width: 860px) {
+    main { padding: 20px 16px 32px; }
+    h1 { font-size: 24px; }
+    .layout, .compare { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+    #rig { max-height: 320px; }
+    .controls { grid-template-columns: 76px 1fr 56px; gap: 12px 10px; }
+    .choices.method { flex-direction: column; }
+    .choices.method label + label span { border-left: 0; border-top: 1px solid var(--charcoal); }
+  }
+</style>
+</head>
+
+<body>
+<main>
+
+  <header>
+    <h1>Modeling Motor Behavior</h1>
+    <p>A simulated arm picks up a weight on the way up and sets it down on the way down. The controller sees only the motor’s voltage and current, with no encoder feedback. Can it hold a steady 90°/s? <a href="https://github.com/tobias-schwab/MotorArmDigitalTwin">Code and write-up on GitHub</a></p>
+  </header>
+
+  <div class="layout">
+
+    <section aria-label="Arm and controls">
+      <p class="status" id="status"></p>
+      <svg id="rig" viewBox="-54 -136 216 296" role="img" aria-label="Front view of the arm, drawn from the CAD outlines"></svg>
+
+      <div class="controls">
+        <label for="angle">Arm angle</label>
+        <input type="range" id="angle" min="10" max="140" step="0.5" value="60">
+        <output id="angle-value"></output>
+
+        <label for="weight">Weight</label>
+        <input type="range" id="weight" min="0" max="12" step="1" value="9">
+        <output id="weight-value"></output>
+
+        <span id="stand-label">Stand</span>
+        <div class="choices wide" id="stand" role="radiogroup" aria-labelledby="stand-label"></div>
+
+        <span id="method-label">Control</span>
+        <div class="choices method wide" id="method" role="radiogroup" aria-labelledby="method-label"></div>
+
+        <span id="half-label">Direction</span>
+        <div class="choices wide" id="half" role="radiogroup" aria-labelledby="half-label"></div>
+
+        <span>Playback</span>
+        <div class="playback wide">
+          <button type="button" id="play">Play</button>
+          <select id="pace" aria-label="Playback speed">
+            <option value="1">Real time</option>
+            <option value="0.5" selected>Half speed</option>
+            <option value="0.25">Quarter speed</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <section aria-label="Graphs against arm angle">
+      <div class="key">
+        <span><i style="border-color:var(--cardinal)"></i>Lifting</span>
+        <span><i style="border-color:var(--moonstone)"></i>Lowering</span>
+        <span>Drag across any graph to move the arm</span>
+      </div>
+      <div id="graphs"></div>
+    </section>
+
+  </div>
+
+  <div class="compare">
+    <section>
+      <h2>How this method works</h2>
+      <p id="explain"></p>
+      <p>Every swing here is simulated in MATLAB. Nothing has been measured on a real motor yet.</p>
+    </section>
+
+    <section>
+      <h2 id="table-title"></h2>
+      <div class="scroll">
+        <table>
+          <thead><tr><th scope="col">Control</th><th scope="col">Speed change at pickup</th><th scope="col">Speed change at drop-off</th></tr></thead>
+          <tbody id="scores"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+</main>
+
+<script src="swings.js"></script>
+<script>
+"use strict";
+
+const SVG = "http://www.w3.org/2000/svg";
+const $   = id => document.getElementById(id);
+const web = window.SWINGS;
+
+
+// ---- Data ------------------------------------------------------------------
+
+const bytes  = Uint8Array.from(atob(web.data), c => c.charCodeAt(0));
+const values = new Int16Array(bytes.buffer);
+const COLS   = web.columns.length;
+const col    = Object.fromEntries(web.columns.map((name, k) => [name, k]));
+
+const LIFT_END = web.lift;                       // first row after the lift
+const LOWER    = web.lift + web.hold;            // first row of the lowering
+const LAST     = web.rows - 1;
+
+const METHODS = {
+  reflex: {
+    name: "Current only",
+    text: "The controller never works out the weight. It compares the current with what the model expects for the arm with no added weight, and turns the difference straight into voltage: <span class=\"eq\">Δ<i>V</i> = <i>R</i> Δ<i>i</i></span>"
+  },
+  twin: {
+    name: "Weight worked out first",
+    text: "A Kalman filter estimates the weight from the voltage and current. Once it is confident, the model calculates the voltage that weight needs."
+  },
+  ignore: {
+    name: "No correction",
+    text: "The controller uses the model’s voltage for the arm with no added weight and ignores any change in current. This shows what the other two methods are correcting."
+  }
+};
+
+const state = { method: "reflex", stand: 1, weight: 9, half: "lift", row: 0, playing: false };
+
+const swingIndex = (method = state.method) =>
+  (web.methods.indexOf(method)*web.stands.length + state.stand)*web.weights.length + state.weight;
+
+const read = (row, name, method) =>
+  values[(swingIndex(method)*web.rows + row)*COLS + col[name]]/web.scale[col[name]];
+
+const halfRows = half => half === "lift" ? [0, LIFT_END - 1] : [LOWER, LAST];
+
+
+// ---- Small helpers -----------------------------------------------------------
+
+function add(parent, tag, attributes = {}, text) {
+  const node = document.createElementNS(SVG, tag);
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+  if (text !== undefined) node.textContent = text;
+  parent.appendChild(node);
+  return node;
+}
+
+const signed = (value, digits = 0) => {
+  const text = Math.abs(value).toFixed(digits);
+  return (value < 0 && Number(text) !== 0 ? "−" : "") + text;
+};
+
+
+// ---- Arm, drawn from the CAD outlines (mm, origin on the motor shaft) ---------
+
+const REACH = 130;
+const rig   = buildRig();
+
+function buildRig() {
+  const world = add($("rig"), "g", { transform: "scale(1 -1)", "stroke-width": 0.8, stroke: "#5A5E68", "stroke-linejoin": "round" });
+
+  const outline = (parent, name, fill) => add(parent, "path", {
+    d: web.outlines[name].map(ring => "M" + ring.map(p => p.join(" ")).join("L") + "Z").join(""),
+    fill, "fill-rule": "evenodd"
+  });
+
+  const disc = (parent, x, radius, fill) => add(parent, "circle", { cx: x, cy: 0, r: radius, fill });
+
+  outline(world, "base", "#E6E7EB");
+  outline(world, "mast", "#E6E7EB");
+  outline(world, "stops", "#A9ACB4");
+
+  const at = degrees => {
+    const a = degrees*Math.PI/180;
+    return [REACH*Math.sin(a), -REACH*Math.cos(a)];
+  };
+
+  const path = [];
+  for (let a = 10; a <= 150; a += 5) path.push(at(a).map(v => v.toFixed(1)).join(" "));
+  add(world, "path", { d: "M" + path.join("L"), fill: "none", stroke: "#9DA1AA", "stroke-dasharray": "0.5 4", "stroke-linecap": "round", "stroke-width": 1.2 });
+  add(world, "path", { d: "M0 0V-52", stroke: "#9DA1AA", "stroke-dasharray": "0.5 4", "stroke-linecap": "round", "stroke-width": 1.2 });
+
+  const arm = add(world, "g");
+  outline(arm, "arm", "#B7D3DF");
+  disc(arm, 0, 2, "#A9ACB4");
+  disc(arm, 100, 12.5, "#A9ACB4");
+  disc(arm, 100, 4.5, "#E6E7EB");
+
+  const stands = web.stands.map(angle => outline(world, "stand_" + angle, "#E6E7EB"));
+
+  const weight = add(world, "g");
+  disc(weight, 0, 12.5, "#9E1B2B");
+  disc(weight, 0, 4.5, "#E6E7EB");
+
+  const arc   = add(world, "path", { fill: "none", stroke: "#9E1B2B", "stroke-width": 1.4 });
+  const label = add($("rig"), "text", { "text-anchor": "middle", "dominant-baseline": "middle", fill: "#9E1B2B", "font-size": 11, "font-weight": 700 });
+
+  return { arm, stands, weight, arc, label, at };
+}
+
+function drawRig(angle, hooked) {
+  rig.arm.setAttribute("transform", `rotate(${angle - 90})`);
+  rig.stands.forEach((stand, k) => stand.setAttribute("visibility", k === state.stand ? "visible" : "hidden"));
+
+  const [x, y] = rig.at(hooked ? angle : web.stands[state.stand]);
+  rig.weight.setAttribute("transform", `translate(${x} ${y})`);
+  rig.weight.setAttribute("visibility", web.weights[state.weight] > 0 ? "visible" : "hidden");
+
+  const a = angle*Math.PI/180;
+  rig.arc.setAttribute("d", `M0 -46A46 46 0 0 1 ${46*Math.sin(a)} ${-46*Math.cos(a)}`);
+
+  const b = angle > 40 ? a/2 : a + 25*Math.PI/180;     // beside the arm when there is no room inside
+  rig.label.setAttribute("x", 64*Math.sin(b));
+  rig.label.setAttribute("y", 64*Math.cos(b));
+  rig.label.textContent = Math.round(angle) + "°";
+}
+
+
+// ---- Graphs ------------------------------------------------------------------
+
+const GRAPHS = [
+  { name: "speed",   title: "Speed",                        unit: "°/s", digits: 0, range: [-130, 130],  ticks: [-90, 0, 90] },
+  { name: "current", title: "Current",                      unit: "mA",  digits: 0, range: [-150, 320],  ticks: [-100, 0, 100, 200, 300] },
+  { name: "voltage", title: "Voltage",                      unit: "V",   digits: 2, range: [-2.8, 4.4],  ticks: [-2, 0, 2, 4] },
+  { name: "added",   title: "Voltage added for the weight", unit: "V",   digits: 2, range: [-0.4, 1.6],  ticks: [0, 0.5, 1, 1.5] }
+];
+
+const ANGLES = [8, 142];
+const BOX    = { left: 40, right: 8, top: 8, height: 116 };
+
+for (const graph of GRAPHS) {
+  const block = document.createElement("div");
+  block.className = "graph";
+  block.innerHTML = `<h2>${graph.title}: <span></span></h2>`;
+  $("graphs").appendChild(block);
+
+  graph.readout = block.querySelector("span");
+  graph.svg     = add(block, "svg", { role: "img" });
+
+  let dragging = false;
+  const move = event => {
+    const box = graph.svg.getBoundingClientRect();
+    const f   = (event.clientX - box.left - BOX.left)/(box.width - BOX.left - BOX.right);
+    pause();
+    goTo(ANGLES[0] + f*(ANGLES[1] - ANGLES[0]));
+  };
+  graph.svg.addEventListener("pointerdown", event => { dragging = true; graph.svg.setPointerCapture(event.pointerId); move(event); });
+  graph.svg.addEventListener("pointermove", event => { if (dragging) move(event); });
+  for (const end of ["pointerup", "pointercancel"]) graph.svg.addEventListener(end, () => { dragging = false; });
+}
+
+function drawGraphs() {
+  GRAPHS.forEach((graph, n) => {
+    const last   = n === GRAPHS.length - 1;
+    const width  = graph.svg.clientWidth || 600;
+    const height = BOX.top + BOX.height + (last ? 40 : 20);
+    const right  = width - BOX.right;
+    const bottom = BOX.top + BOX.height;
+
+    graph.x = angle => BOX.left + (angle - ANGLES[0])/(ANGLES[1] - ANGLES[0])*(right - BOX.left);
+    graph.y = value => bottom - (value - graph.range[0])/(graph.range[1] - graph.range[0])*BOX.height;
+
+    graph.svg.replaceChildren();
+    graph.svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    graph.svg.setAttribute("height", height);
+    graph.svg.setAttribute("aria-label", `${graph.title} against arm angle, lifting and lowering`);
+
+    for (const tick of graph.ticks) {
+      const y = graph.y(tick);
+      add(graph.svg, "line", { x1: BOX.left, x2: right, y1: y, y2: y, stroke: tick === 0 ? "#A9ACB4" : "#E8E9EC" });
+      add(graph.svg, "text", { x: BOX.left - 7, y: y + 4, "text-anchor": "end" }, signed(tick, Number.isInteger(tick) ? 0 : 1));
+    }
+
+    for (let angle = 20; angle <= 140; angle += 20)
+      add(graph.svg, "text", { x: graph.x(angle), y: bottom + 16, "text-anchor": "middle" }, angle + "°");
+
+    if (last)
+      add(graph.svg, "text", { x: (BOX.left + right)/2, y: bottom + 35, "text-anchor": "middle" }, "Arm angle from straight down");
+
+    if (web.weights[state.weight] > 0) {
+      const x = graph.x(web.stands[state.stand]);
+      add(graph.svg, "line", { x1: x, x2: x, y1: BOX.top, y2: bottom, stroke: "#8D919B", "stroke-dasharray": "2 4" });
+      if (n === 0) add(graph.svg, "text", { x: x + 5, y: BOX.top + 8 }, "stand");
+    }
+
+    for (const [half, color] of [["lower", "#3F87A6"], ["lift", "#9E1B2B"]]) {
+      const [from, to] = halfRows(half);
+      let d = "";
+      for (let row = from; row <= to; row++)
+        d += (d ? "L" : "M") + graph.x(read(row, "angle")).toFixed(1) + " " + graph.y(read(row, graph.name)).toFixed(1);
+      add(graph.svg, "path", { d, fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round" });
+    }
+
+    graph.cursor = add(graph.svg, "line", { y1: BOX.top, y2: bottom, stroke: "#3F4249", "stroke-opacity": 0.45 });
+    graph.point  = add(graph.svg, "circle", { r: 6, fill: "#3F4249", stroke: "#fff", "stroke-width": 2 });
+  });
+}
+
+
+// ---- Showing one moment --------------------------------------------------------
+
+function show() {
+  const angle  = read(state.row, "angle");
+  const hooked = read(state.row, "hooked") > 0;
+  const grams  = web.weights[state.weight];
+
+  drawRig(angle, hooked);
+
+  for (const graph of GRAPHS) {
+    const value = read(state.row, graph.name);
+    const x     = graph.x(angle);
+    graph.cursor.setAttribute("x1", x);
+    graph.cursor.setAttribute("x2", x);
+    graph.point.setAttribute("cx", x);
+    graph.point.setAttribute("cy", graph.y(value));
+    graph.readout.textContent = `${signed(value, graph.digits)} ${graph.unit}`.replace(" °", "°");
+  }
+
+  const doing = state.row < LIFT_END ? "Lifting" : state.row < LOWER ? "Holding at the top" : "Lowering";
+  let where   = grams === 0 ? "no added weight" : `${grams} g on the ${hooked ? "hook" : "stand"}`;
+  if (state.method === "twin" && hooked) where += `, estimated ${read(state.row, "estimate").toFixed(0)} g`;
+
+  $("status").textContent      = `${doing}, ${where}`;
+  $("angle-value").textContent = angle.toFixed(0) + "°";
+}
+
+function goTo(angle) {
+  // The moment in this half of the swing when the arm is closest to the angle
+  const [from, to] = halfRows(state.half);
+  let best = from;
+  for (let row = from; row <= to; row++)
+    if (Math.abs(read(row, "angle") - angle) < Math.abs(read(best, "angle") - angle)) best = row;
+
+  state.row = best;
+  if (document.activeElement !== $("angle")) $("angle").value = read(best, "angle");
+  show();
+}
+
+
+// ---- Comparison table ------------------------------------------------------------
+
+function drawScores() {
+  const grams = web.weights[state.weight];
+  $("table-title").textContent = grams === 0
+    ? "Add a weight to compare the methods"
+    : `Picking up and setting down ${grams} g, ${web.stands[state.stand]}° stand`;
+
+  $("scores").replaceChildren(...Object.entries(METHODS).map(([key, method]) => {
+    const score    = web.scores[swingIndex(key)];
+    const recovers = key !== "ignore" || !score.pickup_time;
+    const atTop   = read(LIFT_END - 1, "angle", key) > 130;
+    const describe = (change, time) =>
+      change === null ? "–" : `${signed(change)}%, ` + (time === 0 ? "never more than 5% off" : `back in ${Math.round(time)} ms`);
+
+    const row = document.createElement("tr");
+    row.className = key === state.method ? "active" : "";
+    row.innerHTML = `<th scope="row"></th><td></td><td></td>`;
+    row.children[0].textContent = method.name;
+    row.children[1].textContent = recovers ? describe(score.pickup, score.pickup_time) : `${signed(score.pickup)}%, doesn’t recover`;
+    row.children[2].textContent = atTop || grams === 0 ? describe(score.drop, score.drop_time) : "never reaches the top";
+    return row;
+  }));
+}
+
+
+// ---- Playback --------------------------------------------------------------------
+
+function pause() {
+  state.playing = false;
+  $("play").textContent = "Play";
+}
+
+function play() {
+  if (state.playing) return pause();
+  if (state.row >= LAST) state.row = 0;
+
+  state.playing = true;
+  $("play").textContent = "Pause";
+
+  let last = performance.now();
+  let time = state.row*web.step;
+
+  requestAnimationFrame(function frame(now) {
+    if (!state.playing) return;
+
+    time += Math.max(0, now - last)/1000*Number($("pace").value);
+    last  = now;
+
+    state.row = Math.min(LAST, Math.floor(time/web.step));
+    if (state.row < LIFT_END) setHalf("lift");
+    if (state.row >= LOWER)   setHalf("lower");
+
+    $("angle").value = read(state.row, "angle");
+    show();
+
+    if (state.row < LAST) requestAnimationFrame(frame);
+    else pause();
+  });
+}
+
+
+// ---- Controls --------------------------------------------------------------------
+
+function buildChoices(id, options, current, choose) {
+  for (const [value, text] of options) {
+    const label = document.createElement("label");
+    label.innerHTML = `<input type="radio" name="${id}"><span></span>`;
+    label.lastChild.textContent  = text;
+    label.firstChild.value       = value;
+    label.firstChild.checked     = String(value) === String(current);
+    label.firstChild.addEventListener("change", () => choose(value));
+    $(id).appendChild(label);
+  }
+}
+
+function setHalf(half) {
+  if (state.half === half) return;
+  state.half = half;
+  document.querySelector(`input[name=half][value=${half}]`).checked = true;
+}
+
+function newSwing() {
+  $("weight-value").textContent = web.weights[state.weight] + " g";
+  $("weight").setAttribute("aria-valuetext", web.weights[state.weight] + " grams");
+  $("explain").innerHTML        = METHODS[state.method].text;
+  drawGraphs();
+  drawScores();
+  state.playing ? show() : goTo(Number($("angle").value));
+}
+
+buildChoices("stand", web.stands.map((angle, k) => [k, angle + "°"]), state.stand, k => { state.stand = k; newSwing(); });
+buildChoices("method", Object.entries(METHODS).map(([key, method]) => [key, method.name]), state.method, key => { state.method = key; newSwing(); });
+buildChoices("half", [["lift", "Lifting"], ["lower", "Lowering"]], state.half, half => { pause(); state.half = half; goTo(Number($("angle").value)); });
+
+$("angle").addEventListener("input", event => { pause(); goTo(Number(event.target.value)); });
+$("weight").addEventListener("input", event => { state.weight = Number(event.target.value); newSwing(); });
+$("play").addEventListener("click", play);
+
+$("weight").max = web.weights.length - 1;
+new ResizeObserver(() => { drawGraphs(); show(); }).observe($("graphs"));
+
+newSwing();
+</script>
+</body>
+</html>
