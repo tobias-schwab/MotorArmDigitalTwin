@@ -37,7 +37,7 @@ function rig = draw_rig(ax, cfg)
 
     rig.arm = hgtransform(ax);
 
-    draw_part(rig.arm, outlines.arm, 0.25*color.blue + 0.75)
+    draw_part(rig.arm, outlines.arm, 0.40*color.moonstone + 0.60)
     draw_disc(rig.arm, 0, 0, 2, metal)
 
     bolt = 1e3*cfg.bolt_radius;
@@ -59,7 +59,7 @@ function rig = draw_rig(ax, cfg)
 
     rig.weight = hgtransform(ax);
 
-    draw_disc(rig.weight, 0, 0, 12.5, color.orange)
+    draw_disc(rig.weight, 0, 0, 12.5, color.cardinal)
     draw_disc(rig.weight, 0, 0, 4.5, printed)
 
 
@@ -67,8 +67,8 @@ function rig = draw_rig(ax, cfg)
 
     plot(ax, [0 0], [0 -52], ':', 'Color', color.grey, 'LineWidth', 1)
 
-    rig.arc   = plot(ax, nan, nan, 'Color', color.blue, 'LineWidth', 1.5);
-    rig.label = text(ax, 0, 0, '', 'Color', color.blue, ...
+    rig.arc   = plot(ax, nan, nan, 'Color', color.cardinal, 'LineWidth', 1.5);
+    rig.label = text(ax, 0, 0, '', 'Color', color.cardinal, ...
         'FontSize', 14, 'FontWeight', 'bold', 'HorizontalAlignment', 'center');
 end
 

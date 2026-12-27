@@ -13,9 +13,9 @@ function show_sensitivity(cfg, motor, figures)
     new_panel(1, 1, 1)
 
     plot(angle, current*(1 + motor.mu_up), ...
-        'Color', color.blue, 'LineWidth', 2, 'DisplayName', 'Lifting')
+        'Color', color.cardinal, 'LineWidth', 2, 'DisplayName', 'Lifting')
     plot(angle, current*(1 - motor.mu_dn), ...
-        'Color', color.orange, 'LineWidth', 2, 'DisplayName', 'Lowering')
+        'Color', color.moonstone, 'LineWidth', 2, 'DisplayName', 'Lowering')
 
     stands = rad2deg(cfg.angle.stands);
     xline(stands, ':', compose('%.0f deg stand', stands), ...

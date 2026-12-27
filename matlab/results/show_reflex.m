@@ -65,7 +65,7 @@ function draw(cfg, motor, rig)
     color = palette();
     modes = ["ignore" "twin" "reflex"];
     names = ["No correction" "Weight sensed first" "Current only"];
-    shade = [color.grey; color.blue; color.orange];
+    shade = [color.grey; color.cardinal; color.moonstone];
 
     new_figure('Current only', [900 560]);
 

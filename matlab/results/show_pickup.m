@@ -30,7 +30,7 @@ function draw(cfg, runs, modes, names)
 % Speed, sensed weight and voltage during the lift.
 
     color  = palette();
-    shades = [color.grey; color.red; color.blue];
+    shades = [color.grey; color.charcoal; color.cardinal];
 
     lift   = @(run) run(run.phase == "lift", :);
     twin   = lift(runs.twin);
@@ -62,7 +62,7 @@ function draw(cfg, runs, modes, names)
 
     plot(twin.time, 1e3*twin.hooked, 'k--', 'DisplayName', 'True added weight')
     plot(twin.time, 1e3*twin.twin_hooked, ...
-        'Color', color.blue, 'LineWidth', 2, 'DisplayName', 'Weight sensed from current')
+        'Color', color.cardinal, 'LineWidth', 2, 'DisplayName', 'Weight sensed from current')
     mark_time(pickup_time)
 
     ylabel('Weight (g)')
@@ -72,9 +72,9 @@ function draw(cfg, runs, modes, names)
     new_panel(3, 1, 3)
 
     plot(twin.time, twin.voltage, ...
-        'Color', color.blue, 'LineWidth', 2, 'DisplayName', 'Full twin')
+        'Color', color.cardinal, 'LineWidth', 2, 'DisplayName', 'Full twin')
     plot(ignore.time, ignore.voltage, ...
-        'Color', color.red, 'LineWidth', 1.5, 'DisplayName', 'Added weight ignored')
+        'Color', color.charcoal, 'LineWidth', 1.5, 'DisplayName', 'Added weight ignored')
     mark_time(pickup_time)
 
     ylabel('Voltage (V)')

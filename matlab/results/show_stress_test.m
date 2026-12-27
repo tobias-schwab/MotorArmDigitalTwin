@@ -65,7 +65,7 @@ function draw(names, results)
         values = results(:,k);
 
         subplot(1, 3, k)
-        barh(values, 0.6, 'FaceColor', color.blue, 'EdgeColor', 'none')
+        barh(values, 0.6, 'FaceColor', color.cardinal, 'EdgeColor', 'none')
         text(values, 1:numel(values), compose(' %.1f', values), 'FontSize', 9)
 
         grid on

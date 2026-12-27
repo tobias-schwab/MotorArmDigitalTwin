@@ -306,12 +306,12 @@ function graph = add_graph(parent, title_format, limits, value)
     graph.cursor = xline(ax, 75, 'Color', color.grey);
 
     graph.lift = plot(ax, nan, nan, ...
-        'Color', color.blue, 'LineWidth', 1.8, 'DisplayName', 'Lifting');
+        'Color', color.cardinal, 'LineWidth', 1.8, 'DisplayName', 'Lifting');
     graph.lower = plot(ax, nan, nan, ...
-        'Color', color.orange, 'LineWidth', 1.8, 'DisplayName', 'Lowering');
+        'Color', color.moonstone, 'LineWidth', 1.8, 'DisplayName', 'Lowering');
 
     graph.point = plot(ax, nan, nan, 'o', 'MarkerSize', 10, ...
-        'MarkerFaceColor', color.red, 'MarkerEdgeColor', 'w', 'LineWidth', 1.5);
+        'MarkerFaceColor', color.charcoal, 'MarkerEdgeColor', 'w', 'LineWidth', 1.5);
 end
 
 
