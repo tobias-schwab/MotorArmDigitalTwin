@@ -10,7 +10,7 @@ To investigate this, I model a small gearmotor driving an arm that picks up a we
 
 Run `matlab/main_motorarm.m`. No toolboxes are required, and figures are saved to `docs/figures`.
 
-`matlab/explore_motorarm.m` opens an interactive view of a simulated swing. The sliders set the arm angle, the pickup weight and the pickup angle, and each graph marks the corresponding operating point.
+In MATLAB, run `matlab/explore_motorarm.m` which opens an interactive view of a simulated swing. The sliders set the arm angle, the pickup weight and the pickup angle, and each graph marks the corresponding operating point.
 
 ![Explorer](docs/figures/explorer.png)
 
