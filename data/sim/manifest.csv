@@ -1,0 +1,14 @@
+file,type,m_fixed_kg,m_hook_kg,T_start_C,use
+01_stall.csv,stall,0,0,25,fit
+02_noload.csv,noload,0,0,25,fit
+03_step.csv,step,0,0,25,fit
+04_warm.csv,warm,0,0,25,fit
+05_sweep.csv,sweep,0,0,25,fit
+06_sweep.csv,sweep,0,0,25,fit
+07_sweep.csv,sweep,0.02,0,25,fit
+08_sweep.csv,sweep,0.02,0,25,fit
+09_sweep.csv,sweep,0.04,0,25,fit
+10_sweep.csv,sweep,0.04,0,25,fit
+11_sweep.csv,sweep,0.01,0,25,check
+12_sweep.csv,sweep,0.025,0,25,check
+13_sweep.csv,sweep,0.035,0,25,check

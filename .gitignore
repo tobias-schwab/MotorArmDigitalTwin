@@ -1,0 +1,23 @@
+# Mac
+.DS_Store
+
+# MATLAB autosaves
+*.asv
+*.autosave
+*.m~
+
+# Python
+__pycache__/
+
+# Older versions
+archive/
+
+# CAD, left out for now. The MATLAB code needs these two small files.
+/stl/
+/cad/*
+!/cad/mass_properties.json
+!/cad/outlines.json
+/docs/figures/cad_*.png
+
+# Working data for the slides
+/docs/slides/
