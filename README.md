@@ -17,7 +17,9 @@ Run `matlab/main_motorarm.m`. No toolboxes are required, and figures are saved t
 
 In MATLAB, run `matlab/explore_motorarm.m` which opens an interactive view of a simulated swing. The sliders set the arm angle, the pickup weight and the pickup angle, and each graph marks the corresponding operating point.
 
-![Explorer](docs/figures/explorer.png)
+**[Play around with the physical system and see how the program reacts on this page.](https://tobias-schwab.github.io/MotorArmDigitalTwin/)**
+
+[![Explorer](docs/figures/explorer.png)](https://tobias-schwab.github.io/MotorArmDigitalTwin/)
 
 ## The model
 
