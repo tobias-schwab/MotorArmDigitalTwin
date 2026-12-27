@@ -1,8 +1,11 @@
 # MotorArmDigitalTwin: steady motion from a motor model
+Testing a robot with physical hardware is slow, expensive, and occasionally destructive. Traditionally, a controller cannot be evaluated until the hardware exists, and the most informative tests, such as a sudden change in load or an overheating motor, are the ones most likely to cause damage. Accurately modelling a motor and its environment removes much of this constraint. Thousands of loads, temperatures, and failure conditions can be simulated before anything is built... And in a fraction of the time.
 
-How accurately can a brushed DC gearmotor be modeled, and is that model sufficient to hold a robot arm at constant speed when its load changes abruptly?
+The model remains useful once the robot is running, as well. If the measured current deviates from the prediction, something has changed: the load, friction, or the motor itself. The value of all of this depends on how closely the model matches the real motor, which leads to my question and the reason behind this project:
 
-To investigate this, I model a small gearmotor driving an arm that picks up a weight during the lift and sets it down during the return. The model, written in MATLAB, predicts the current and voltage required at each angle. A controller then uses deviations in the measured current to correct the voltage in real time. The encoder serves only to identify the model parameters and to verify the results; it is not part of the control loop... Though I have an idea for how I could gather the data differently, only using endpoints, to eliminate the encoder in the training phase as well.
+How accurately can a motor be modeled? Can that model be sufficient to maintain a robot arm's constant speed when its load changes abruptly?
+
+The system: a small gearmotor driving an arm that picks up a weight during the lift and sets it down during the return. The model, written in MATLAB, predicts the current and voltage required at each angle. A controller then uses deviations in the measured current to correct the voltage in real time. The encoder serves only to identify the model parameters and to verify the results; it is not part of the control loop... Though I have an idea for how I could gather the data differently, only using endpoints, to eliminate the encoder in the training phase as well.
 
 **Status:** all results below are simulated. The simulated motor uses different parameters from the fitted model and includes effects the model omits (inductance, gear ripple, extra friction near zero speed, supply sag and sensor error), so the fit is not trivially exact. Physical testing has not yet been carried out.
 
@@ -32,7 +35,37 @@ Without the encoder, speed is recovered from the back-EMF:
 
 $$\hat\omega = \frac{V - R\,i - V_d\,\mathrm{sgn}(i)}{K}$$
 
-A three-state Kalman filter combines this with the torque balance to estimate angle, speed and hook weight.
+Without the encoder, speed is recovered from the back-EMF:
+
+```math
+\omega_{emf} = \frac{V - R\,i - V_d\,\mathrm{sgn}(i)}{K}
+```
+
+This measurement is noisy, so a Kalman filter combines it with the torque balance to estimate the arm's angle $\hat\theta$, its speed $\hat\omega$ and the weight on the hook $\hat m_h$. Every 5 ms it performs two steps.
+
+**1. Predict** the next state from the measured current, assuming the hook weight has not changed:
+
+```math
+\hat\theta^- = \hat\theta + \hat\omega\,\Delta t, \qquad
+\hat\omega^- = \hat\omega + \frac{\Delta t}{J}\left(K i - G(\hat\theta, \hat m_h) - T_f\right), \qquad
+\hat m_h^- = \hat m_h
+```
+
+where $J$ is the total inertia and $T_f$ is the total friction torque from the equation above.
+
+**2. Correct** all three estimates using the difference between the measured and predicted speed:
+
+```math
+\begin{bmatrix}\hat\theta \\ \hat\omega \\ \hat m_h\end{bmatrix} =
+\begin{bmatrix}\hat\theta^- \\ \hat\omega^- \\ \hat m_h^-\end{bmatrix} +
+\mathbf{k}\left(\omega_{emf} - \hat\omega^-\right)
+```
+
+The gain $\mathbf{k}$ is recalculated at every step from the uncertainty of each estimate and the noise in $\omega_{emf}$.
+
+The hook weight is never measured directly. If the arm repeatedly moves slower than predicted while lifting, the filter attributes the missing torque to additional weight and raises $\hat m_h$. When these differences accumulate rapidly in one direction, as they do at pickup, the filter discards its previous weight estimate and finds a new one within a few readings.
+
+Small errors in speed accumulate into an error in angle, so $\hat\theta$ is reset each time the arm returns to the lower stop.
 
 ## Setting the voltage without knowing the weight
 
@@ -40,7 +73,7 @@ Is it necessary to estimate the weight at all? At constant speed the back-EMF $K
 
 $$\Delta V = R\,\Delta i$$
 
-The load does not appear explicitly, since its effect is already contained in $\Delta i$. The controller in `reflex/` therefore compares the measured current with the value predicted for the unloaded arm and converts the difference directly into voltage. This is a form of IR compensation. A second term accounts for the brush drop $V_d$, which reverses when the current changes sign.
+The load does not appear explicitly, since its effect is already contained in $\Delta i$. The controller in `reflex/` therefore compares the measured current with the value predicted for the unloaded arm and converts the difference directly into voltage. We've built a form of IR compensation - hell yeah. A second term accounts for the brush drop $V_d$, which reverses when the current changes sign.
 
 Applying the full correction at once causes the speed to oscillate, because the correction itself raises the current. Consequently, 70% is applied immediately and the remainder over a 50 ms time constant.
 
@@ -56,9 +89,9 @@ Response to picking up and setting down 46 g (mean of 10 runs with different sen
 Current-only control responds sooner because it does not wait for a weight estimate to converge. The trade-off is slightly more speed variation in steady motion, since it also reacts to ripple and sensor noise.
 
 **Limitations**
-- Approximately 27% of the pickup dip follows from conservation of angular momentum, as the arm must accelerate a stationary weight. No controller can remove it.
+- Approximately 27% of the pickup dip is unavoidable due to conservation of angular momentum, as the arm must accelerate a stationary weight. No controller can remove it, though one could minimize it by preempting the voltage needed if we know the pickup angle.
 - The result is most sensitive to $K$. A 3% error in $K$ leaves a steady speed error of 3 to 4%, whereas a 25% error in friction has little effect.
-- Gear backlash, controller delay and the weakening of the magnets with temperature are not yet modeled.
+- Gear backlash, controller delay and the weakening of the magnets with temperature are not yet modeled. Soon!
 
 ## Files
 
