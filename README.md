@@ -1,9 +1,10 @@
-# MotorArmDigitalTwin: steady motion from a motor model
+# Modeling Motor Behavior: Steady motion without an encoder
 Testing a robot with physical hardware is slow, expensive, and occasionally destructive. Traditionally, controller testing waits for the hardware to be built, and the most informative tests, such as a sudden change in load or an overheating motor, are the ones most likely to cause damage. Accurately modelling a motor and its environment removes much of this constraint. Thousands of loads, temperatures, and failure conditions can be simulated before anything is built... And in a fraction of the time.
 
 The model remains useful once the robot is running, as well. If the measured current deviates from the prediction, something has changed: the load, friction, or the motor itself. We'd be sensing sensorlessly! The value of all of this hinges on how closely the model matches the real motor, which leads to my question and the reason behind this project:
 
 How accurately can a model predict a motor's behavior under any conditions?
+
 To put the digital twin to the test, and to show another application beyond virtual testing: can my model, ditching the encoder, maintain a 1-DOF arm's constant speed when its load changes abruptly? Could an encoderless motor controlled like this find its place in rigorous applications like robotics?
 
 The system: a small gearmotor driving an arm that picks up a weight during the lift and sets it down during the return. The model, written in MATLAB, predicts the current and voltage required at each angle. A controller then uses deviations in the measured current to correct the voltage in real time. The encoder serves only to identify the model parameters and to verify the results; it is not part of the control loop... Though I have an idea for how I could gather the data differently, only using endpoints, to eliminate the encoder in the training phase as well.
