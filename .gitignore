@@ -12,12 +12,9 @@ __pycache__/
 # Older versions
 archive/
 
-# CAD, left out for now. The MATLAB code needs these two small files.
-/stl/
-/cad/*
-!/cad/mass_properties.json
-!/cad/outlines.json
-/docs/figures/cad_*.png
+# Scripts used while building the CAD
+/cad/build/
+/docs/figures/cad_baseline_clearance.png
 
 # Working data for the slides
 /docs/slides/
