@@ -17,7 +17,7 @@ Run `matlab/main_motorarm.m`. No toolboxes are required, and figures are saved t
 
 In MATLAB, run `matlab/explore_motorarm.m` which opens an interactive view of a simulated swing. The sliders set the arm angle, the pickup weight and the pickup angle, and each graph marks the corresponding operating point.
 
-**[Play around with the physical system and see how the program reacts on this page.](https://tobias-schwab.github.io/MotorArmDigitalTwin/)**
+**[Play around with the simulated arm and see how the controller reacts here.](https://tobias-schwab.github.io/MotorArmDigitalTwin/)**
 
 [![Explorer](docs/figures/explorer.png)](https://tobias-schwab.github.io/MotorArmDigitalTwin/)
 
@@ -34,10 +34,6 @@ $$G(\theta) = g\left(m_a r_a + m_f L_f + m_h L_h\right)\sin\theta$$
 Gearbox friction increases with the load it transmits, so $\mu$ takes separate values for lifting ($\mu_{up}$) and lowering ($\mu_{dn}$). Because gravity torque varies with $\sin\theta$, the required current and voltage both peak when the arm is horizontal.
 
 Each parameter is identified from a test in which few other unknowns contribute (see [Bench tests](#bench-tests)). The fitted model was then evaluated on three weights excluded from the fit. The mean RMS error was 4.5% of peak current and 2.4% of peak voltage.
-
-Without the encoder, speed is recovered from the back-EMF:
-
-$$\hat\omega = \frac{V - R\,i - V_d\,\mathrm{sgn}(i)}{K}$$
 
 Without the encoder, speed is recovered from the back-EMF:
 
@@ -77,7 +73,7 @@ Is it necessary to estimate the weight at all? At constant speed the back-EMF $K
 
 $$\Delta V = R\,\Delta i$$
 
-The load does not appear explicitly, since its effect is already contained in $\Delta i$. The controller in `reflex/` therefore compares the measured current with the value predicted for the unloaded arm and converts the difference directly into voltage. We've built a form of IR compensation - hell yeah. A second term accounts for the brush drop $V_d$, which reverses when the current changes sign.
+The load does not appear explicitly, since its effect is already contained in $\Delta i$. The controller in `reflex/` therefore compares the measured current with the value predicted for the unloaded arm and converts the difference directly into voltage. We've built IR compensation - hell yeah. A second term accounts for the brush drop $V_d$, which reverses when the current changes sign.
 
 Applying the full correction at once causes the speed to oscillate, because the correction itself raises the current. Consequently, 70% is applied immediately and the remainder over a 50 ms time constant.
 
@@ -95,7 +91,16 @@ Current-only control responds sooner because it does not wait for a weight estim
 **Limitations**
 - Approximately 27% of the pickup dip is unavoidable due to conservation of angular momentum, as the arm must accelerate a stationary weight. No controller can remove it, though one could minimize it by preempting the voltage needed if we know the pickup angle.
 - The result is most sensitive to $K$. A 3% error in $K$ leaves a steady speed error of 3 to 4%, whereas a 25% error in friction has little effect.
-- Gear backlash, controller delay and the weakening of the magnets with temperature are not yet modeled. Soon!
+
+**Results... For Now**  
+
+In simulation, the model predicts current to within 4.5% and voltage to within 2.4% of their peaks for weights it has not seen. That is accurate enough to bring the arm back to speed within 54 ms of picking up 46 g — no encoder and without knowing the weight. 
+
+Encoders are cheap; the bottom line is that sensored applications in robotics will keep using them. A model is cheaper still: it suits motors that would never justify an encoder but would benefit from steadier motion, like a conveyor roller as boxes land on it or a small pump working against changing pressure. Commercial motor drives have used the idea for decades. Here it is driven by a fitted model rather than tuned by hand, which allows it to be tested against loads and faults before any hardware exists. 
+
+It can also run alongside an encoder as a second opinion. If the measurements stop matching the model, something is wrong, whether a failed sensor, a jammed gear or an unexpected collision, and the robot can stop before the damage spreads.
+
+Still, the greatest value of a model like this is where the project began: testing digitally, where thousands of failures cost nothing but compute and time.
 
 ## Files
 
