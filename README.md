@@ -117,7 +117,6 @@ Still, the greatest value of a model like this is where the project began: testi
 | `results/` | One file per result: runs the test, prints the values and draws the figure |
 | `plotting/` | Shared figure style |
 
-The CAD is in `cad/`: the Fusion model, a STEP file, print-ready STLs and [build notes](cad/README.md). That folder also holds two exports the MATLAB code needs, the arm's mass properties and the part outlines drawn in the explorer.
 
 ## Loading real data
 
