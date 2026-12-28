@@ -8,174 +8,114 @@
 <meta name="description" content="Move a simulated robot arm and follow its speed, current and voltage as it picks up and sets down a weight without encoder feedback.">
 
 <style>
-  :root {
-    --cardinal:  #9E1B2B;
-    --moonstone: #3F87A6;
-    --charcoal:  #3F4249;
-    --ink:       #1E2024;
-    --muted:     #5C6068;
-    --rule:      #D9DBDF;
-    --grid:      #E8E9EC;
-    --paper:     #FFFFFF;
-    color-scheme: light;
-  }
+  body { margin: 12px 16px; background: white; color: black; font: 16px/1.35 "Times New Roman", Times, serif; }
 
-  * { box-sizing: border-box; }
+  h1 { font-size: 32px; margin: 0 0 12px; }
+  h2 { font-size: 20px; margin: 0 0 6px; }
+  h3 { font-size: 16px; margin: 10px 0 2px; }
+  p  { margin: 0 0 12px; }
 
-  body {
-    margin: 0;
-    background: var(--paper);
-    color: var(--ink);
-    font: 16px/1.5 "Helvetica Neue", Helvetica, Arial, sans-serif;
-  }
+  .columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 32px; max-width: 1200px; }
 
-  main { max-width: 1240px; margin: 0 auto; padding: 28px 28px 40px; }
+  #rig { display: block; width: 100%; height: auto; max-height: 420px; }
 
-  header { border-bottom: 3px solid var(--cardinal); padding-bottom: 16px; margin-bottom: 24px; }
-  h1 { margin: 0 0 6px; font-size: 28px; line-height: 1.2; }
-  h2 { margin: 0 0 6px; font-size: 16px; }
-  p  { margin: 0; }
-  header p { max-width: 78ch; color: var(--muted); }
-  a { color: var(--cardinal); }
+  .controls td { padding: 4px 10px 4px 0; vertical-align: middle; }
+  .controls td:nth-child(2) { width: 100%; }
+  .controls input[type=range] { width: 100%; margin: 0; }
+  .controls label { white-space: nowrap; margin-right: 12px; }
+  .controls td:last-child { min-width: 44px; }
 
-  .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 36px; }
+  .graph svg { display: block; width: 100%; cursor: ew-resize; touch-action: pan-y; }
+  .graph text { font: 13px "Times New Roman", Times, serif; fill: black; }
 
-  /* Arm and controls */
-
-  .status { font-weight: 700; font-size: 18px; min-height: 27px; }
-  #rig { display: block; width: 100%; height: auto; max-height: 440px; }
-
-  .controls { display: grid; grid-template-columns: 92px 1fr 62px; gap: 14px; align-items: center; margin-top: 8px; }
-  .controls output { text-align: right; font-variant-numeric: tabular-nums; }
-  .wide { grid-column: 2 / 4; }
-
-  input[type=range] { width: 100%; height: 28px; margin: 0; accent-color: var(--cardinal); cursor: pointer; }
-
-  .choices { display: flex; flex-wrap: wrap; border: 1px solid var(--charcoal); border-radius: 4px; overflow: hidden; }
-  .choices label { flex: 1 1 auto; position: relative; }
-  .choices input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
-  .choices span { display: block; padding: 8px 10px; text-align: center; white-space: nowrap; font-size: 15px; }
-  .choices label + label span { border-left: 1px solid var(--charcoal); }
-  .choices input:checked + span { background: var(--charcoal); color: #fff; }
-  .choices input:focus-visible + span { outline: 3px solid var(--moonstone); outline-offset: -3px; }
-
-  .playback { display: flex; gap: 10px; }
-  button, select { font: inherit; font-size: 15px; padding: 8px 14px; border-radius: 4px; border: 1px solid var(--charcoal); background: #fff; color: var(--ink); cursor: pointer; }
-  button { background: var(--cardinal); border-color: var(--cardinal); color: #fff; min-width: 96px; font-weight: 700; }
-  button:focus-visible, select:focus-visible, input[type=range]:focus-visible, a:focus-visible { outline: 3px solid var(--moonstone); outline-offset: 2px; }
-
-  /* Graphs */
-
-  .key { display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: 14px; color: var(--muted); margin-bottom: 8px; }
-  .key i { display: inline-block; width: 24px; height: 0; border-top: 3px solid; vertical-align: 4px; margin-right: 6px; }
-
-  .graph { margin-bottom: 6px; }
-  .graph h2 { font-size: 15px; margin: 0; }
-  .graph h2 span { font-variant-numeric: tabular-nums; }
-  .graph svg { display: block; width: 100%; touch-action: pan-y; cursor: ew-resize; }
-  .graph text { font-size: 12px; fill: var(--muted); }
-
-  /* Comparison */
-
-  .compare { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--rule); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 36px; }
-  .compare p { color: var(--muted); }
-  .compare p + p { margin-top: 10px; }
-
-  .eq { display: block; margin-top: 8px; font: 20px/1.4 "Times New Roman", Times, serif; color: var(--ink); }
-
-  .scroll { overflow-x: auto; }
-  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 15px; }
-  th, td { text-align: left; padding: 8px 14px 8px 8px; border-bottom: 1px solid var(--rule); }
-  thead th { font-size: 14px; color: var(--muted); font-weight: 400; }
-  tbody th { font-weight: 400; }
-  tr.active th, tr.active td { font-weight: 700; background: #F7ECEE; }
+  .scores { border: 2px outset #999; border-collapse: separate; border-spacing: 2px; }
+  .scores th, .scores td { border: 1px inset #999; padding: 4px 8px; text-align: left; }
+  .scores tbody th { font-weight: normal; }
+  .scores tr.active th, .scores tr.active td { font-weight: bold; }
 
   @media (max-width: 860px) {
-    main { padding: 20px 16px 32px; }
-    h1 { font-size: 24px; }
-    .layout, .compare { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+    .columns { grid-template-columns: minmax(0, 1fr); gap: 12px; }
     #rig { max-height: 320px; }
-    .controls { grid-template-columns: 76px 1fr 56px; gap: 12px 10px; }
-    .choices.method { flex-direction: column; }
-    .choices.method label + label span { border-left: 0; border-top: 1px solid var(--charcoal); }
+    .controls label { display: inline-block; }
   }
 </style>
 </head>
 
 <body>
-<main>
 
-  <header>
-    <h1>Modeling Motor Behavior</h1>
-    <p>A simulated arm picks up a weight on the way up and sets it down on the way down. The controller sees only the motor’s voltage and current, with no encoder feedback. Can it hold a steady 90°/s? <a href="https://github.com/tobias-schwab/MotorArmDigitalTwin">Code and write-up on GitHub</a></p>
-  </header>
+<h1>Modeling Motor Behavior</h1>
 
-  <div class="layout">
+<p>A simulated arm picks up a weight on the way up and sets it down on the way down. The controller sees only the motor’s voltage and current, with no encoder feedback. Can it hold a steady 90°/s?</p>
 
-    <section aria-label="Arm and controls">
-      <p class="status" id="status"></p>
-      <svg id="rig" viewBox="-54 -136 216 296" role="img" aria-label="Front view of the arm, drawn from the CAD outlines"></svg>
+<p><a href="https://github.com/tobias-schwab/MotorArmDigitalTwin">Code and write-up on GitHub</a></p>
 
-      <div class="controls">
-        <label for="angle">Arm angle</label>
-        <input type="range" id="angle" min="10" max="140" step="0.5" value="60">
-        <output id="angle-value"></output>
+<hr>
 
-        <label for="weight">Weight</label>
-        <input type="range" id="weight" min="0" max="12" step="1" value="9">
-        <output id="weight-value"></output>
+<div class="columns">
 
-        <span id="stand-label">Stand</span>
-        <div class="choices wide" id="stand" role="radiogroup" aria-labelledby="stand-label"></div>
+  <div>
+    <h2 id="status"></h2>
+    <svg id="rig" viewBox="-54 -136 216 296" role="img" aria-label="Front view of the arm, drawn from the CAD outlines"></svg>
 
-        <span id="method-label">Control</span>
-        <div class="choices method wide" id="method" role="radiogroup" aria-labelledby="method-label"></div>
-
-        <span id="half-label">Direction</span>
-        <div class="choices wide" id="half" role="radiogroup" aria-labelledby="half-label"></div>
-
-        <span>Playback</span>
-        <div class="playback wide">
+    <table class="controls">
+      <tr>
+        <td><label for="angle">Arm angle:</label></td>
+        <td><input type="range" id="angle" min="10" max="140" step="0.5" value="60"></td>
+        <td><output id="angle-value"></output></td>
+      </tr>
+      <tr>
+        <td><label for="weight">Weight:</label></td>
+        <td><input type="range" id="weight" min="0" max="12" step="1" value="9"></td>
+        <td><output id="weight-value"></output></td>
+      </tr>
+      <tr>
+        <td id="stand-label">Stand:</td>
+        <td colspan="2" id="stand" role="radiogroup" aria-labelledby="stand-label"></td>
+      </tr>
+      <tr>
+        <td id="method-label">Control:</td>
+        <td colspan="2" id="method" role="radiogroup" aria-labelledby="method-label"></td>
+      </tr>
+      <tr>
+        <td id="half-label">Direction:</td>
+        <td colspan="2" id="half" role="radiogroup" aria-labelledby="half-label"></td>
+      </tr>
+      <tr>
+        <td>Playback:</td>
+        <td colspan="2">
           <button type="button" id="play">Play</button>
           <select id="pace" aria-label="Playback speed">
             <option value="1">Real time</option>
             <option value="0.5" selected>Half speed</option>
             <option value="0.25">Quarter speed</option>
           </select>
-        </div>
-      </div>
-    </section>
-
-    <section aria-label="Graphs against arm angle">
-      <div class="key">
-        <span><i style="border-color:var(--cardinal)"></i>Lifting</span>
-        <span><i style="border-color:var(--moonstone)"></i>Lowering</span>
-        <span>Drag across any graph to move the arm</span>
-      </div>
-      <div id="graphs"></div>
-    </section>
-
+        </td>
+      </tr>
+    </table>
   </div>
 
-  <div class="compare">
-    <section>
-      <h2>How this method works</h2>
-      <p id="explain"></p>
-      <p>Every swing here is simulated in MATLAB. Nothing has been measured on a real motor yet.</p>
-    </section>
-
-    <section>
-      <h2 id="table-title"></h2>
-      <div class="scroll">
-        <table>
-          <thead><tr><th scope="col">Control</th><th scope="col">Speed change at pickup</th><th scope="col">Speed change at drop-off</th></tr></thead>
-          <tbody id="scores"></tbody>
-        </table>
-      </div>
-    </section>
+  <div>
+    <h2>Graphs</h2>
+    <p>Red is lifting, blue is lowering. Drag across any graph to move the arm.</p>
+    <div id="graphs"></div>
   </div>
 
-</main>
+</div>
+
+<hr>
+
+<h2 id="table-title"></h2>
+
+<table class="scores">
+  <thead><tr><th scope="col">Control</th><th scope="col">Speed change at pickup</th><th scope="col">Speed change at drop-off</th></tr></thead>
+  <tbody id="scores"></tbody>
+</table>
+
+<br>
+
+<h2>How this method works</h2>
+<p id="explain"></p>
+<p>Every swing here is simulated in MATLAB. Nothing has been measured on a real motor yet.</p>
 
 <script src="swings.js"></script>
 <script>
@@ -200,7 +140,7 @@ const LAST     = web.rows - 1;
 const METHODS = {
   reflex: {
     name: "Current only",
-    text: "The controller never works out the weight. It compares the current with what the model expects for the arm with no added weight, and turns the difference straight into voltage: <span class=\"eq\">Δ<i>V</i> = <i>R</i> Δ<i>i</i></span>"
+    text: "The controller never works out the weight. It compares the current with what the model expects for the arm with no added weight, and turns the difference straight into voltage: Δ<i>V</i> = <i>R</i> Δ<i>i</i>."
   },
   twin: {
     name: "Weight worked out first",
@@ -245,7 +185,7 @@ const REACH = 130;
 const rig   = buildRig();
 
 function buildRig() {
-  const world = add($("rig"), "g", { transform: "scale(1 -1)", "stroke-width": 0.8, stroke: "#5A5E68", "stroke-linejoin": "round" });
+  const world = add($("rig"), "g", { transform: "scale(1 -1)", "stroke-width": 0.8, stroke: "black", "stroke-linejoin": "round" });
 
   const outline = (parent, name, fill) => add(parent, "path", {
     d: web.outlines[name].map(ring => "M" + ring.map(p => p.join(" ")).join("L") + "Z").join(""),
@@ -265,8 +205,8 @@ function buildRig() {
 
   const path = [];
   for (let a = 10; a <= 150; a += 5) path.push(at(a).map(v => v.toFixed(1)).join(" "));
-  add(world, "path", { d: "M" + path.join("L"), fill: "none", stroke: "#9DA1AA", "stroke-dasharray": "0.5 4", "stroke-linecap": "round", "stroke-width": 1.2 });
-  add(world, "path", { d: "M0 0V-52", stroke: "#9DA1AA", "stroke-dasharray": "0.5 4", "stroke-linecap": "round", "stroke-width": 1.2 });
+  add(world, "path", { d: "M" + path.join("L"), fill: "none", stroke: "black", "stroke-dasharray": "0.5 4", "stroke-linecap": "round", "stroke-width": 1.2 });
+  add(world, "path", { d: "M0 0V-52", stroke: "black", "stroke-dasharray": "0.5 4", "stroke-linecap": "round", "stroke-width": 1.2 });
 
   const arm = add(world, "g");
   outline(arm, "arm", "#B7D3DF");
@@ -280,8 +220,8 @@ function buildRig() {
   disc(weight, 0, 12.5, "#9E1B2B");
   disc(weight, 0, 4.5, "#E6E7EB");
 
-  const arc   = add(world, "path", { fill: "none", stroke: "#9E1B2B", "stroke-width": 1.4 });
-  const label = add($("rig"), "text", { "text-anchor": "middle", "dominant-baseline": "middle", fill: "#9E1B2B", "font-size": 11, "font-weight": 700 });
+  const arc   = add(world, "path", { fill: "none", stroke: "black", "stroke-width": 1 });
+  const label = add($("rig"), "text", { "text-anchor": "middle", "dominant-baseline": "middle", fill: "black", "font-size": 12, "font-weight": 700, "font-family": "Times New Roman, Times, serif" });
 
   return { arm, stands, weight, arc, label, at };
 }
@@ -319,7 +259,7 @@ const BOX    = { left: 40, right: 8, top: 8, height: 116 };
 for (const graph of GRAPHS) {
   const block = document.createElement("div");
   block.className = "graph";
-  block.innerHTML = `<h2>${graph.title}: <span></span></h2>`;
+  block.innerHTML = `<h3>${graph.title}: <span></span></h3>`;
   $("graphs").appendChild(block);
 
   graph.readout = block.querySelector("span");
@@ -353,9 +293,11 @@ function drawGraphs() {
     graph.svg.setAttribute("height", height);
     graph.svg.setAttribute("aria-label", `${graph.title} against arm angle, lifting and lowering`);
 
+    add(graph.svg, "rect", { x: BOX.left, y: BOX.top, width: right - BOX.left, height: BOX.height, fill: "none", stroke: "black" });
+
     for (const tick of graph.ticks) {
       const y = graph.y(tick);
-      add(graph.svg, "line", { x1: BOX.left, x2: right, y1: y, y2: y, stroke: tick === 0 ? "#A9ACB4" : "#E8E9EC" });
+      add(graph.svg, "line", { x1: BOX.left, x2: right, y1: y, y2: y, stroke: tick === 0 ? "#808080" : "#DDDDDD" });
       add(graph.svg, "text", { x: BOX.left - 7, y: y + 4, "text-anchor": "end" }, signed(tick, Number.isInteger(tick) ? 0 : 1));
     }
 
@@ -367,7 +309,7 @@ function drawGraphs() {
 
     if (web.weights[state.weight] > 0) {
       const x = graph.x(web.stands[state.stand]);
-      add(graph.svg, "line", { x1: x, x2: x, y1: BOX.top, y2: bottom, stroke: "#8D919B", "stroke-dasharray": "2 4" });
+      add(graph.svg, "line", { x1: x, x2: x, y1: BOX.top, y2: bottom, stroke: "black", "stroke-dasharray": "2 4" });
       if (n === 0) add(graph.svg, "text", { x: x + 5, y: BOX.top + 8 }, "stand");
     }
 
@@ -379,8 +321,8 @@ function drawGraphs() {
       add(graph.svg, "path", { d, fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round" });
     }
 
-    graph.cursor = add(graph.svg, "line", { y1: BOX.top, y2: bottom, stroke: "#3F4249", "stroke-opacity": 0.45 });
-    graph.point  = add(graph.svg, "circle", { r: 6, fill: "#3F4249", stroke: "#fff", "stroke-width": 2 });
+    graph.cursor = add(graph.svg, "line", { y1: BOX.top, y2: bottom, stroke: "black" });
+    graph.point  = add(graph.svg, "circle", { r: 5, fill: "black", stroke: "white", "stroke-width": 1.5 });
   });
 }
 
@@ -492,7 +434,7 @@ function play() {
 function buildChoices(id, options, current, choose) {
   for (const [value, text] of options) {
     const label = document.createElement("label");
-    label.innerHTML = `<input type="radio" name="${id}"><span></span>`;
+    label.innerHTML = `<input type="radio" name="${id}"> <span></span>`;
     label.lastChild.textContent  = text;
     label.firstChild.value       = value;
     label.firstChild.checked     = String(value) === String(current);
