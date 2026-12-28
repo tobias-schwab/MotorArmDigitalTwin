@@ -1,15 +1,16 @@
 # Modeling Motor Behavior: Steady motion without an encoder
-Testing a robot with physical hardware is slow, expensive, and occasionally destructive. Traditionally, controller testing waits for the hardware to be built, and the most informative tests, such as a sudden change in load or an overheating motor, are the ones most likely to cause damage. Accurately modelling a motor and its environment removes much of this constraint. Thousands of loads, temperatures, and failure conditions can be simulated before anything is built... And in a fraction of the time.
+Testing a robot with physical hardware is slow, expensive, and occasionally destructive. Traditionally, controller testing waits for the hardware to be built, and the most informative tests, such as a sudden change in load or an overheating motor, are the ones most likely to cause damage. Accurately modelling a motor and its interactions with its environment removes much of this constraint. Thousands of loads, temperatures, and failure conditions can be simulated before anything is built... And in a fraction of the time. I like to look for ways to turn difficult hardware problems into easier software ones, particularly in testing.
 
-The model remains useful once the robot is running, as well. If the measured current deviates from the prediction, something has changed: the load, friction, or the motor itself. We'd be sensing sensorlessly! The value of all of this hinges on how closely the model matches the real motor, which leads to my question and the reason behind this project:
+The model remains useful once the robot is running. Something has changed if the measured current deviates from the prediction: the load, friction, or the motor itself. In theory we'd be sensing sensorlessly! The value of all of this hinges on how closely the simulated version matches the real motor, which leads to my question and the reason behind this project:
 
-How accurately can a model predict a motor's behavior under any conditions?
+How accurately can a fitted model predict a motor's behavior under any loading condition?
 
-To put the digital twin to the test, and to show another application beyond virtual testing: can my model, ditching the encoder, maintain a 1-DOF arm's constant speed when its load changes abruptly? Could an encoderless motor controlled like this find its place in rigorous applications like robotics?
+To put the digital twin to the test, and to show another application beyond virtual testing: can we use the model to maintain a 1-DOF arm's constant speed (ditching the encoder) when its load changes abruptly? 
+I'm also curious whether an encoderless motor controlled like this could be accurate enough for less demanding robotics applications.
 
-The system: a small gearmotor driving an arm that picks up a weight during the lift and sets it down during the return. The model, written in MATLAB, predicts the current and voltage required at each angle. A controller then uses deviations in the measured current to correct the voltage in real time. The encoder serves only to identify the model parameters and to verify the results; it is not part of the control loop... Though I have an idea for how I could gather the data differently, only using endpoints, to eliminate the encoder in the training phase as well.
+The system: a small gearmotor driving an arm that picks up a weight during the lift and sets it down during the return. The model, written in MATLAB, predicts the current and voltage required at each angle. The microcontroller then uses deviations in the measured current to correct the voltage in real time. The encoder serves only to identify the model parameters and to verify the results; it is not part of the control loop... Though I have an idea for how I could gather the data differently, only using endpoints, time, and current values, which would eliminate the encoder in the training phase as well.
 
-**Status:** all results below are simulated. The simulated motor uses different parameters from the fitted model and includes effects the model omits (inductance, gear ripple, extra friction near zero speed, supply sag and sensor error), so the fit is not trivially exact. Physical testing has not yet been carried out.
+**Status:** all results below are simulated. The simulated motor uses different parameters from the fitted model and includes effects the model omits at the moment (inductance, gear ripple, extra friction near zero speed, supply sag and sensor error), so the fit is not trivially exact (as it will be with real data).
 
 ## Run it
 
@@ -110,7 +111,7 @@ Still, the greatest value of a model like this is where the project began: testi
 |---|---|
 | `model/` | The equations above, one function per term. `predict_drive.m` puts them together |
 | `bench/` | `load_tests.m` reads the test data and `fit_motor.m` identifies the motor in five steps |
-| `twin/` | The Kalman filter and weight-based controller, intended to run on an Arduino Nano. `twin_step.m` is one 5 ms update |
+| `twin/` | The Kalman filter and weight-based controller, intended to run on a Nano. `twin_step.m` is one 5 ms update |
 | `reflex/` | The current-only controller, which does not estimate the weight |
 | `simulation/` | The simulated rig and its synthetic bench tests. The fitted model never reads `hidden_motor.m` |
 | `results/` | One file per result: runs the test, prints the values and draws the figure |
