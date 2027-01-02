@@ -16,6 +16,14 @@ function [state, mean_current] = plant_step(state, voltage, cfg, rig, setup)
 
     bolted = setup.bolted;
 
+    % The measured rig has a hook that gives. The invented one takes the whole
+    % weight at once.
+    soft_hook = isfield(rig, 'hook') && setup.waiting > 0 && setup.arm_on;
+
+    if soft_hook && ~isfield(state, 'weight')
+        state.weight = struct('angle', cfg.angle.pickup + rig.hook.late, 'speed', 0);
+    end
+
     if setup.arm_on
         arm_moment  = cfg.arm.mass*cfg.arm.cg_radius;
         arm_inertia = cfg.arm.inertia;
@@ -29,17 +37,32 @@ function [state, mean_current] = plant_step(state, voltage, cfg, rig, setup)
     for k = 1:n_steps
 
         % Load on the shaft
+        if soft_hook
+            [state.weight, force] = hook_step(state.weight, setup.waiting, ...
+                                              angle, speed, cfg, rig, dt);
+            rigid = 0;                          % the spring carries it instead
+        else
+            force = 0;
+            rigid = hooked;
+        end
+
         inertia = rig.Jr + arm_inertia ...
-                + bolted*cfg.bolt_radius^2 + hooked*cfg.hook_radius^2;
+                + bolted*cfg.bolt_radius^2 + rigid*cfg.hook_radius^2;
 
         gravity = cfg.gravity*(arm_moment ...
-                + bolted*cfg.bolt_radius + hooked*cfg.hook_radius)*sin(angle);
+                + bolted*cfg.bolt_radius + rigid*cfg.hook_radius)*sin(angle) ...
+                + force*cfg.hook_radius;
 
         % Electrical side
         resistance = winding_resistance(rig, temperature);
 
-        supply = voltage*rig.supply_scale ...
+        supply = driver_output(rig, voltage*rig.supply_scale) ...
                - rig.supply_resistance*abs(voltage)/12*current;
+
+        if isfield(rig, 'commutation')
+            supply = supply + resistance ...
+                   * commutation_ripple(cfg, rig, angle, tanh(speed/0.02));
+        end
 
         current = current + dt/rig.L*(supply ...
                 - resistance*current - rig.K*speed - brush_drop(rig, current));
@@ -78,7 +101,9 @@ function [state, mean_current] = plant_step(state, voltage, cfg, rig, setup)
         going_up   = last_angle <  pickup && angle >= pickup;
         going_down = last_angle >= pickup && angle <  pickup;
 
-        if setup.waiting > 0 && hooked == 0 && going_up
+        if soft_hook
+            hooked = setup.waiting*(force > 0);
+        elseif setup.waiting > 0 && hooked == 0 && going_up
             hooked = setup.waiting;
             speed  = speed*inertia/(inertia + hooked*cfg.hook_radius^2);
         elseif setup.waiting > 0 && hooked > 0 && going_down

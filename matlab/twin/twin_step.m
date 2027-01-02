@@ -27,7 +27,8 @@ function twin = twin_step(twin, voltage, current, target_speed)
     end
 
     % 2. Compare with the speed seen in the back-EMF
-    measured = (voltage - resistance*current - brush_drop(motor, current))/motor.K;
+    measured = (voltage + driver_boost(motor, voltage) ...
+             - resistance*current - brush_drop(motor, current))/motor.K;
     noise    = 0.07^2;
     surprise = measured - twin.state(2);
 

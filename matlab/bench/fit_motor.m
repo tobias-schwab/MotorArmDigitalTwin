@@ -1,8 +1,14 @@
-function motor = fit_motor(cfg, tests)
+function motor = fit_motor(cfg, tests, options)
 %FIT_MOTOR  Identify the motor from the bench tests.
 %
 %  Each step uses a test where only a few unknowns matter, then hands its
 %  answers to the next step.
+
+    arguments
+        cfg
+        tests
+        options.RealDriver (1,1) logical = false    % true for the real rig
+    end
 
     pick = @(type) tests([tests.type] == type & [tests.use] == "fit");
 
@@ -10,6 +16,12 @@ function motor = fit_motor(cfg, tests)
 
     motor = fit_resistance(motor, pick("stall"));
     motor = fit_constant_and_friction(motor, pick("noload"));
+
+    if options.RealDriver
+        motor = fit_while_turning(motor, pick("sweep"));
+        motor = fit_free_friction(motor, pick("noload"));
+    end
+
     motor = fit_inertia(motor, pick("step"));
     motor = fit_load_friction(cfg, motor, pick("sweep"));
     motor = fit_heating(motor, pick("warm"));
@@ -26,7 +38,7 @@ function motor = fit_resistance(motor, test)
     x = [current sign(current)]\voltage;
 
     motor.R0 = x(1);
-    motor.Vd = max(x(2), 0);
+    motor.Vd = x(2);                            % negative if the driver adds a little voltage
     motor.T0 = test.start_temp;
 end
 
@@ -40,6 +52,50 @@ function motor = fit_constant_and_friction(motor, test)
 
     back_emf = voltage - motor.R0*current - motor.Vd*sign(current);
     motor.K  = speed\back_emf;
+
+    x = [ones(size(speed)) abs(speed)]\(motor.K*abs(current));
+
+    motor.Tc = x(1);
+    motor.b  = x(2);
+end
+
+
+%% Step 2b, real rig only: resistance, K and driver boost while turning
+%  V + boost*sign(V) = R*i + K*w
+%
+%  The stall test can't tell the driver's extra voltage from a brush drop,
+%  because voltage and current always point the same way there. Lowering a
+%  weight separates them. Resistance is also higher while the motor turns.
+
+function motor = fit_while_turning(motor, sweeps)
+
+    A = [];
+    y = [];
+
+    for test = reshape(sweeps, 1, [])
+        ok = is_steady(test);
+
+        voltage = movmean(test.voltage, 21);    % smooths out the brush ripple
+        current = movmean(test.current, 21);
+
+        A = [A; current(ok) test.speed(ok) -sign(voltage(ok))]; %#ok<AGROW>
+        y = [y; voltage(ok)];                                   %#ok<AGROW>
+    end
+
+    x = A\y;
+
+    motor.R0    = x(1);
+    motor.K     = x(2);
+    motor.boost = x(3);
+    motor.Vd    = 0;
+end
+
+
+% The friction found in step 2 depends on K, so work it out again
+
+function motor = fit_free_friction(motor, test)
+
+    [~, current, speed] = step_averages(test);
 
     x = [ones(size(speed)) abs(speed)]\(motor.K*abs(current));
 
@@ -124,8 +180,15 @@ function motor = fit_heating(motor, test)
     end
 
     dt         = median(diff(test.time));
-    resistance = (test.voltage - motor.Vd*sign(test.current))./test.current;
-    measured   = motor.T0 + (resistance/motor.R0 - 1)/motor.alpha;
+    resistance = (test.voltage + driver_boost(motor, test.voltage) ...
+               - motor.Vd*sign(test.current))./test.current;
+    cold       = motor.R0;
+
+    if isfield(motor, 'boost')
+        cold = mean(resistance(1:3));           % pressing reads lower than turning
+    end
+
+    measured   = motor.T0 + (resistance/cold - 1)/motor.alpha;
     power      = test.current.^2.*resistance;
 
     % Searching on logarithms keeps both values positive

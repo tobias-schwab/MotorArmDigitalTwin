@@ -1,12 +1,14 @@
-function log = run_swings(cfg, motor, rig, opts)
-%RUN_SWINGS  Swing the simulated arm under one of four ways to choose the voltage.
+function [log, reflex] = run_swings(cfg, motor, rig, opts)
+%RUN_SWINGS  Swing the simulated arm under one of six ways to choose the voltage.
 %
 %  Each swing lifts, holds at the top, lowers, then presses on the lower stop.
 %  The encoder is logged for comparison but never used.
 %
 %  Modes
+%    "ir"        plain IR compensation: R times the whole current, no model
 %    "twin"      senses the added weight and allows for it
 %    "reflex"    never works out the weight, only reacts to the change in current
+%    "learn"     like "reflex", and improves from one lift to the next
 %    "ignore"    same voltage model, but blind to the added weight
 %    "constant"  one fixed voltage for each direction
 
@@ -24,6 +26,7 @@ function log = run_swings(cfg, motor, rig, opts)
         opts.unplug_at (1,1) double  = Inf                  % encoder unplugged [s]
         opts.hotter_by (1,1) double  = 0                    % warmer than the twin assumes [C]
         opts.seed      (1,1) double  = 2                    % for the sensor noise
+        opts.memory    double        = []                   % what earlier swings taught
     end
 
     rng(opts.seed)
@@ -37,6 +40,13 @@ function log = run_swings(cfg, motor, rig, opts)
 
     twin   = twin_init(cfg, motor, opts.bolted, room);
     reflex = reflex_init(cfg, motor, opts.bolted);
+
+    reflex.plain    = opts.mode == "ir";
+    reflex.learning = opts.mode == "learn";
+
+    if ~isempty(opts.memory)
+        reflex.memory = opts.memory;            % carry on from earlier swings
+    end
     state  = plant_init(cfg.angle.stops(1), room + opts.hotter_by, 0);
 
     n   = numel(target.phase);
@@ -56,7 +66,7 @@ function log = run_swings(cfg, motor, rig, opts)
 
         if opts.mode == "constant" && (phase == "lift" || phase == "lower")
             voltage = constant_voltage(cfg, motor, phase, opts.bolted);
-        elseif opts.mode == "reflex"
+        elseif ismember(opts.mode, ["reflex" "ir" "learn"])
             [voltage, reflex] = reflex_voltage(reflex, phase, speed, accel, twin.temperature);
         else
             voltage = twin_voltage(twin, phase, speed, accel, allowed_for);

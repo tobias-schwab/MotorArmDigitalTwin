@@ -35,7 +35,8 @@ function twin = twin_on_stop(twin, voltage, current, rezero)
         twin.P(1,1)   = deg2rad(0.5)^2;
 
         mean_current = twin.press_current/(n_press - n_settle);
-        resistance   = (voltage - brush_drop(motor, mean_current))/mean_current;
+        resistance   = (voltage + driver_boost(motor, voltage) ...
+                     - brush_drop(motor, mean_current))/mean_current;
         measured     = motor.T0 + (resistance/motor.R0 - 1)/motor.alpha;
 
         if twin.homed

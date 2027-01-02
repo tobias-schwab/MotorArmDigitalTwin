@@ -36,6 +36,12 @@ function result = compare(cfg, motor, test)
     [current, voltage] = predict_drive(cfg, motor, test.angle, going*cruising, 0, ...
                                        test.bolted, test.hooked, test.start_temp);
 
+    result.smooth = current;                    % without the brush ripple
+
+    if isfield(motor, 'commutation')
+        current = current + commutation_ripple(cfg, motor, test.fine_angle, going);
+    end
+
     steady = abs(speed - cruising) < 0.15*cruising ...
            & test.angle > deg2rad(20) ...
            & test.angle < deg2rad(135);
@@ -74,7 +80,7 @@ function draw(checks, result)
         shade = color.series(k,:);
 
         new_panel(2, 1, 1)
-        draw_sweep(test, result(k), 1e3*test.current, 1e3*result(k).current, shade, label)
+        draw_sweep(test, result(k), 1e3*test.current, 1e3*result(k).smooth, shade, label)
 
         new_panel(2, 1, 2)
         draw_sweep(test, result(k), test.voltage, result(k).voltage, shade, label)

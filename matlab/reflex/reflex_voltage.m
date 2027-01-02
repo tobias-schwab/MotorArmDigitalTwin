@@ -40,6 +40,28 @@ function [voltage, reflex] = reflex_voltage(reflex, phase, speed, accel, tempera
             [reflex.expected, empty_arm] = predict_drive(cfg, motor, reflex.angle, ...
                 speed, accel, reflex.bolted, 0, temperature);
 
-            voltage = empty_arm + fast*change + (1 - fast)*reflex.settled;
+            if reflex.plain                     % no model: only the speed's back-EMF
+                reflex.expected = 0;
+                empty_arm       = motor.K*speed;
+                empty_arm       = empty_arm - driver_boost(motor, empty_arm);
+            end
+
+            correction = fast*change + (1 - fast)*reflex.settled;
+
+            % A weight can only pull the arm down, so lowering never needs much
+            % extra push. Without this limit, touching the stop early makes the
+            % current rise, which raises the voltage, which raises the current.
+            if phase == "lower"
+                correction = max(correction, -0.3);
+            end
+
+            voltage = empty_arm + correction;
+
+            reflex.target = speed;
+
+            if reflex.learning && phase == "lift"
+                ahead   = rad2deg(reflex.angle + speed*cfg.learn.lead_time);
+                voltage = voltage + reflex.memory(min(max(round(ahead), 1), 180));
+            end
     end
 end

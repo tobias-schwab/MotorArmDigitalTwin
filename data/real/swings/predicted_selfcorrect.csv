@@ -1,0 +1,4 @@
+state,controller,change_in_carry_points,plus_minus
+cold,both,0,0
+hot,reflex,-6.2,1
+hot,selfcorrect,0,2

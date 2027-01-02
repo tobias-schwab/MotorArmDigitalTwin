@@ -27,6 +27,10 @@ cfg         = motorarm_config();
 data_folder = fullfile(cfg.root, 'data', DATA);
 figures     = fullfile(cfg.root, 'docs', 'figures');
 
+if DATA == "real"
+    figures = fullfile(figures, 'real');      % keep the simulated figures
+end
+
 if ~isfolder(figures)
     mkdir(figures)
 end
@@ -46,7 +50,11 @@ tests = load_tests(cfg, data_folder);
 
 %% 2  Fit the motor
 
-motor = fit_motor(cfg, tests);
+motor = fit_motor(cfg, tests, RealDriver = (DATA == "real"));
+
+if DATA == "real"
+    motor = fit_commutation(cfg, motor, tests);
+end
 
 save(fullfile(cfg.root, 'data', "fit_" + DATA + ".mat"), 'motor')
 
@@ -59,7 +67,9 @@ disp(motor)
 show_prediction(cfg, motor, tests, figures)
 
 if DATA == "real"
-    fprintf('The rest runs on the Nano. With real data this script stops here.\n')
+    show_real_swings(cfg, motor, figures)
+
+    fprintf('The sections below are simulated, so with real data this script stops here.\n')
     return
 end
 

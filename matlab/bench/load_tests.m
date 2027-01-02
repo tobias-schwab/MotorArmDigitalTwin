@@ -37,6 +37,10 @@ function test = load_one(cfg, folder, info)
     test.current = data.i_A;
     test.angle   = cfg.angle.stops(1) + data.enc_count*2*pi/cfg.encoder_counts;
     test.speed   = sliding_slope(test.time, test.angle, 9);
+
+    % Finer than one count, and moved to when the Nano reads the current, which
+    % is 0.65 ms before the encoder
+    test.fine_angle = smoothdata(test.angle, 'sgolay', 15) - test.speed*0.65e-3;
 end
 
 

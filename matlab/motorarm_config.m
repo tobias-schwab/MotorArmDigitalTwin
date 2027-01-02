@@ -27,8 +27,8 @@ function cfg = motorarm_config()
 
     %% Weights: replace with weighed values
 
-    cfg.weight.bolted = 0.0226;                 % M5 x 20 bolt, nut, 3 washers [kg]
-    cfg.weight.pickup = 0.046;                  % spool, bolt, 3 washers a side [kg]
+    cfg.weight.bolted = 0.0216;                 % M5 x 20 bolt, nut, 3 washers, weighed [kg]
+    cfg.weight.pickup = 0.0436;                 % spool, bolt, 3 washers a side, weighed [kg]
 
 
     %% Motion
@@ -46,9 +46,26 @@ function cfg = motorarm_config()
     cfg.reflex.settle_time = 0.05;              % time to give the rest [s]
 
 
+    %% Weighing a pickup: friction while lifting
+    %  Fitted to every clean sweep and swing except the 105 degree stand: 0 to
+    %  60 g, 60 to 210 deg/s. Frozen January 1, 2027, before the blind test.
+
+    cfg.weigh.Tc = 0.0114;                      % [N.m]
+    cfg.weigh.b  = 0.00014;                     % [N.m.s/rad]
+    cfg.weigh.mu = 0.773;
+
+
+    %% Learning from one lift to the next
+
+    cfg.learn.rate      = 0.6;                  % share of the miss fixed each time
+    cfg.learn.lead_time = 0.020;                % push this much early [s]
+    cfg.learn.max_volts = 2;                    % most it may add [V]
+
+
     %% Encoder and motor driver
 
     cfg.encoder_counts   = 540*4;               % 12 pulses x 45:1, times 4 edges
+    cfg.ripple_per_turn  = 6*45;                % brush ripple: 6 per motor turn
     cfg.driver.max_volts = 12;
     cfg.driver.pwm_steps = 800;                 % 20 kHz on the Nano's Timer1
 
@@ -66,6 +83,16 @@ function cfg = motorarm_config()
 
     cfg.sensor.current_range = ...              % about -0.46 to +0.46 A
         (cfg.sensor.output_range - cfg.sensor.zero_volts)/cfg.sensor.volts_per_amp;
+
+
+    %% Real rig: measure these with a multimeter
+
+    cfg.bench.supply_volts = 12.12;             % 12 V adapter, Dec 31 [V]
+    cfg.bench.usb_volts    = 4.69;              % Nano's 5 V rail, Dec 31 [V]
+
+    cfg.bench.pwm_hz              = 4000;       % at 20 kHz the driver drops everything below 1.1 V
+    cfg.bench.press_ohms          = 9.56;       % read on the lower stop at -1.2 V, motor cold
+    cfg.bench.lifting_counts_down = false;      % true if the encoder counts backwards
 
 
     %% Starting guess for the motor (fit_motor replaces it)

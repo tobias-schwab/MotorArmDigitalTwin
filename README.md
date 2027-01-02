@@ -1,141 +1,204 @@
-# Modeling Motor Behavior: Steady motion without an encoder
-Testing a robot with physical hardware is slow, expensive, and occasionally destructive. Traditionally, controller testing waits for the hardware to be built, and the most informative tests, such as a sudden change in load or an overheating motor, are the ones most likely to cause damage. Accurately modelling a motor and its interactions with its environment removes much of this constraint. Thousands of loads, temperatures, and failure conditions can be simulated before anything is built... And in a fraction of the time. I like to look for ways to turn difficult hardware problems into easier software ones, particularly in testing.
+# Predicting a Motor Before It Moves
 
-The model remains useful once the robot is running. Something has changed if the measured current deviates from the prediction: the load, friction, or the motor itself. In theory we'd be sensing sensorlessly! The value of all of this hinges on how closely the simulated version matches the real motor, which leads to my question and the reason behind this project:
+I created a digital twin of a small gearmotor, used it to predict how a 3D-printed arm would behave, then ran the arm to check. On weights left out of the fit, the model's RMS error was 3.0% of peak voltage and 7.3% of peak current. With its friction refitted on real lifts, the arm can weigh what it picks up from the motor's voltage and current alone: across three mystery weights between 27 and 50 g, the mean error was 0.7 g.
 
-How accurately can a fitted model predict a motor's behavior under any loading condition?
+**Built with** MATLAB, C++ on an Arduino Nano, Fusion and 3D printing. **[Play with a simulated arm in your browser.](https://tobias-schwab.github.io/MotorArmDigitalTwin/)**
 
-To put the digital twin to the test, and to show another application beyond virtual testing: can we use the model to maintain a 1-DOF arm's constant speed (ditching the encoder) when its load changes abruptly? 
-I'm also curious whether an encoderless motor controlled like this could be accurate enough for less demanding robotics applications.
+**More detail:** [The model](docs/model.md) · [The controller](docs/controller.md) · [What went wrong](docs/what-went-wrong.md) · [Run it yourself](docs/run-it.md)
 
-The system: a small gearmotor driving an arm that picks up a weight during the lift and sets it down during the return. The model, written in MATLAB, predicts the current and voltage required at each angle. The microcontroller then uses deviations in the measured current to correct the voltage in real time. The encoder serves only to identify the model parameters and to verify the results; it is not part of the control loop... Though I have an idea for how I could gather the data differently, only using endpoints, time, and current values, which would eliminate the encoder in the training phase as well.
+<p align="center">
+  <img src="docs/figures/fast_pickup.gif" width="42%" alt="The real arm picking up a weight at 210 degrees per second and setting it back down">
+  <img src="docs/figures/cad_assembly.png" width="56%" alt="CAD model of the arm, with a weight on the stand in front of it and two spare stands">
+</p>
 
-**Status:** all results below are simulated. The simulated motor uses different parameters from the fitted model and includes effects the model omits at the moment (inductance, gear ripple, extra friction near zero speed, supply sag and sensor error), so the fit is not trivially exact (as it will be with real data).
+*Left: picking up 43.6 g at 210°/s and setting it back down, at real speed and with no encoder in the loop. Right: the CAD model, with the two spare stands.*
 
-## Run it
+I saved these predictions to a file before running the arm. All three are for a 43.6 g weight:
 
-Run `matlab/main_motorarm.m`. No toolboxes are required, and figures are saved to `docs/figures`.
+| | Predicted | Measured |
+|---|---|---|
+| Arm angle where the motor stalls with no correction for the weight | 91.3° | 90.4° (5 runs) |
+| Speed lost at the pickup, at 210°/s | 27% | 28% (3 runs) |
+| Extra slowdown with the winding 11 °C warmer | 6.5% (from the saved curve) | 6.2 ± 0.8% (5 hot, 5 cold) |
 
-In MATLAB, run `matlab/explore_motorarm.m` which opens an interactive view of a simulated swing. The sliders set the arm angle, the pickup weight and the pickup angle, and each graph marks the corresponding operating point.
+The stall angle moves between sessions: three later runs stalled near 84°. These are three of the best predictions. The worst are under [What the model still gets wrong](docs/what-went-wrong.md#what-the-model-still-gets-wrong).
 
-**[Play around with the simulated arm and see how the controller reacts here.](https://tobias-schwab.github.io/MotorArmDigitalTwin/)**
+## Why model a motor
 
-[![Explorer](docs/figures/explorer.png)](https://tobias-schwab.github.io/MotorArmDigitalTwin/)
+Testing a robot with physical hardware is slow, expensive, and occasionally destructive. The most informative tests, such as a sudden change in load or an overheating motor, are also the ones most likely to cause damage. A good enough model lets me run those tests in software first, and I like to look for ways to turn difficult hardware problems into easier software ones.
+
+That depends on how closely the simulated motor matches the real one, which is the question behind this project:
+
+**How well can a model fitted to steady motion predict a motor whose load suddenly changes?**
+
+After tuning on a few real pickups, it predicts the speed lost to within about 5 percentage points at 60°/s and faster, and misses by about 10 at 45°/s.
 
 ## The model
 
-The angle $\theta$ is measured from straight down, and all torques are referred to the gearbox output. The electrical and mechanical sides are coupled through the motor constant $K$:
-
-$$V = R(T)\,i + K\omega + V_d\,\mathrm{sgn}(i), \qquad R(T) = R_0\left[1+\alpha\,(T-T_0)\right]$$
-
-$$K i = (J_r + J_{arm})\,\dot\omega + G(\theta) + \mathrm{sgn}(\omega)\left(T_c + b|\omega| + \mu\,|G(\theta)|\right)$$
-
-$$G(\theta) = g\left(m_a r_a + m_f L_f + m_h L_h\right)\sin\theta$$
-
-Gearbox friction increases with the load it transmits, so $\mu$ takes separate values for lifting ($\mu_{up}$) and lowering ($\mu_{dn}$). Because gravity torque varies with $\sin\theta$, the required current and voltage both peak when the arm is horizontal.
-
-Each parameter is identified from a test in which few other unknowns contribute (see [Bench tests](#bench-tests)). The fitted model was then evaluated on three weights excluded from the fit. The mean RMS error was 4.5% of peak current and 2.4% of peak voltage.
-
-Without the encoder, speed is recovered from the back-EMF:
+One equation follows the voltage and the other follows the torque:
 
 ```math
-\omega_{emf} = \frac{V - R\,i - V_d\,\mathrm{sgn}(i)}{K}
+V + V_b\,\mathrm{sgn}(V) = R\,i + K\omega
 ```
-
-This measurement is noisy, so a Kalman filter combines it with the torque balance to estimate the arm's angle $\hat\theta$, its speed $\hat\omega$ and the weight on the hook $\hat m_h$. Every 5 ms it performs two steps.
-
-**1. Predict** the next state from the measured current, assuming the hook weight has not changed:
 
 ```math
-\hat\theta^- = \hat\theta + \hat\omega\,\Delta t, \qquad
-\hat\omega^- = \hat\omega + \frac{\Delta t}{J}\left(K i - G(\hat\theta, \hat m_h) - T_f\right), \qquad
-\hat m_h^- = \hat m_h
+K i = J\dot\omega + G(\theta) + \mathrm{sgn}(\omega)\left(T_c + b|\omega| + \mu\,|G(\theta)|\right)
 ```
 
-where $J$ is the total inertia and $T_f$ is the total friction torque from the equation above.
-
-**2. Correct** all three estimates using the difference between the measured and predicted speed:
+The motor constant $K$ ties them together: a heavier load needs more torque, more torque needs more current, and more current loses more voltage in the winding. Gravity pulls hardest when the arm is horizontal, and gearbox friction grows with it:
 
 ```math
-\begin{bmatrix}\hat\theta \\ \hat\omega \\ \hat m_h\end{bmatrix} =
-\begin{bmatrix}\hat\theta^- \\ \hat\omega^- \\ \hat m_h^-\end{bmatrix} +
-\mathbf{k}\left(\omega_{emf} - \hat\omega^-\right)
+G(\theta) = g\left(m_a r_a + m_f L_f + m_h L_h\right)\sin\theta
 ```
 
-The gain $\mathbf{k}$ is recalculated at every step from the uncertainty of each estimate and the noise in $\omega_{emf}$.
+I fitted the parameters to bench tests with 0, 21.6 and 38.0 g bolted to the arm, moving at 60 and 120°/s. Then I predicted three other weights at 90°/s:
 
-The hook weight is never measured directly. If the arm repeatedly moves slower than predicted while lifting, the filter attributes the missing torque to additional weight and raises $\hat m_h$. When these differences accumulate rapidly in one direction, as they do at pickup, the filter discards its previous weight estimate and finds a new one within a few readings.
+![Current and voltage against arm angle for three weights left out of the fit](docs/figures/real/1_prediction.png)
 
-Small errors in speed accumulate into an error in angle, so $\hat\theta$ is reset each time the arm returns to the lower stop.
+The 7.3% includes a small ripple from the motor's brushes. Without it the current error is 9.1%. Of six extra terms I tried, the ripple was the only one that helped.
 
-## Setting the voltage without knowing the weight
+[The model](docs/model.md) has every parameter, how each was measured, and the five terms that didn't help.
 
-Is it necessary to estimate the weight at all? At constant speed the back-EMF $K\omega$ is unchanged, so subtracting the voltage equation before and after a change in load leaves
+## Does it predict the real arm?
 
-$$\Delta V = R\,\Delta i$$
+Three stands put the pickup at 45°, 75° or 105°. I tuned the model on real pickups from the 75° stand, then predicted the other two before running them. Each got ten runs at 90°/s:
 
-The load does not appear explicitly, since its effect is already contained in $\Delta i$. The controller in `reflex/` therefore compares the measured current with the value predicted for the unloaded arm and converts the difference directly into voltage. We've built IR compensation - hell yeah. A second term accounts for the brush drop $V_d$, which reverses when the current changes sign.
+![Speed during the pickup at three stands, predicted and measured](docs/figures/real/three_stands.png)
 
-Applying the full correction at once causes the speed to oscillate, because the correction itself raises the current. Consequently, 70% is applied immediately and the remainder over a 50 ms time constant.
+| Stand | Speed lost: predicted | Measured | Voltage while lifting: predicted | Measured |
+|---|---|---|---|---|
+| 75° (used for tuning) | 37% | 37% | 3.03 V | 3.03 V |
+| 105° | 37% (46% as saved) | 39% | 2.88 V | 2.96 V |
+| 45° | 33% | 28% | 3.04 V | 3.02 V |
 
-![Current only](docs/figures/7_current_only.png)
+The saved 105° prediction was 46% because my scoring script counted the arm's planned slowdown near the top as part of the pickup. Fixing the script moved the prediction to 37% and the measurement from 41% to 39%. The model did not change. The same pickup at 75° measured 39 to 42% when I repeated it later, so the exact match there is partly luck.
 
-Response to picking up and setting down 46 g (mean of 10 runs with different sensor noise). Recovery is the time until the speed remains within 5% of the target:
+## Weighing an object with a motor
 
-| | Weight worked out first | Current only |
-|---|---|---|
-| Speed dip at pickup | 43%, recovery in 88 ms | 32%, recovery in 54 ms |
-| Speed dip at drop-off | 40%, recovery in 123 ms | 18%, recovery in 70 ms |
+While the arm lifts, any torque the model can't assign to the arm, friction or acceleration is attributed to the weight on the hook:
 
-Current-only control responds sooner because it does not wait for a weight estimate to converge. The trade-off is slightly more speed variation in steady motion, since it also reacts to ripple and sensor noise.
+```math
+m_h = \frac{1}{L_h}\left[\frac{K i - J\dot\omega - T_c - b\,\omega}{g\,(1+\mu)\sin\theta} - m_a r_a - m_f L_f\right]
+```
 
-**Limitations**
-- Approximately 27% of the pickup dip is unavoidable due to conservation of angular momentum, as the arm must accelerate a stationary weight. No controller can remove it, though one could minimize it by preempting the voltage needed if we know the pickup angle.
-- The result is most sensitive to $K$. A 3% error in $K$ leaves a steady speed error of 3 to 4%, whereas a 25% error in friction has little effect.
+<p align="center">
+  <img src="docs/figures/hook_closeup.jpg" width="55%" alt="Close-up of the hook lifting the weight off the stand, with the bolted weight behind it">
+</p>
 
-**Results... For Now**  
+To test it blind, I froze the model, built three weights, and kept their scale readings out of the analysis until the arm had answered. Each answer is the mean of three lifts:
 
-In simulation, the model predicts current to within 4.5% and voltage to within 2.4% of their peaks for weights it has not seen. That is accurate enough to bring the arm back to speed within 54 ms of picking up 46 g — no encoder and without knowing the weight. 
+| Mystery weight | The arm said | Scale | Error |
+|---|---|---|---|
+| 1 | 51.2 g | 49.5 g | +1.7 g (3.5%) |
+| 2 | 27.3 g | 26.9 g | +0.4 g (1.4%) |
+| 3 | 32.8 g | 32.8 g | 0.0 g |
 
-Encoders are cheap; the bottom line is that sensored applications in robotics will keep using them. A model is cheaper still: it suits motors that would never justify an encoder but would benefit from steadier motion, like a conveyor roller as boxes land on it or a small pump working against changing pressure. Commercial motor drives have used the idea for decades. Here it is driven by a fitted model rather than tuned by hand, which allows it to be tested against loads and faults before any hardware exists. 
+![What the arm said each weight was, against a scale, with one dot per lift](docs/figures/real/weighing.png)
 
-It can also run alongside an encoder as a second opinion. If the measurements stop matching the model, something is wrong, whether a failed sensor, a jammed gear or an unexpected collision, and the robot can stop before the damage spreads.
+The method needs room to work. From the 105° stand there is too little travel left after the pickup, and 43.6 g reads as about 50 g.
+
+## Holding speed without the encoder
+
+When the hook catches a weight, the arm slows and the controller has to raise the voltage. Normally an encoder would report the drop in speed. Here the motor reports it:
+
+```math
+\omega = \frac{V + V_b\,\mathrm{sgn}(V) - R\,i}{K}
+```
+
+To hold the same speed, $K\omega$ must be the same before and after the pickup, so subtracting the voltage equation across it leaves
+
+```math
+\Delta V = R\,\Delta i
+```
+
+The weight has dropped out. Its whole effect is already in the current, so the controller compares the measured current with what the model expects for an empty hook and converts the difference straight into voltage.
+
+![The same 43.6 g pickup side by side: the arm stalls without the correction and reaches the top with it](docs/figures/with_and_without_correction.webp)
+
+*The same 43.6 g pickup at 90°/s, at real speed.*
+
+![Real pickups of 43.6 g and 60.3 g against predictions](docs/figures/real/real_pickups.png)
+
+Without the correction, the arm stalls near horizontal with 43.6 g. With it, the arm loses 37% of its speed and is back within 10% of target in 58 ms (10 runs). Most of that loss is momentum: catching a still weight instantly would cost 30% before any controller could react.
+
+This is a form of IR compensation, which commercial drives have used for decades, and the standard version [did just as well](docs/controller.md#why-plain-ir-compensation-did-just-as-well). What the model adds is knowing these numbers before the arm moves.
+
+The controller also handles two things a fixed one can't:
+
+- **A hot motor.** It measures the winding's resistance every time the arm presses on its lower stop. That cut the speed error on a hot motor [from 5.8% to 1.1%](docs/controller.md#when-the-motor-heats-up).
+- **Repeated pickups.** It remembers where it fell short and pushes early on the next lift. Over six lifts at 180°/s, the speed lost at the pickup [fell from 30% to 11%](docs/controller.md#learning-from-the-last-pickup).
+
+![Speed lost at the pickup over six lifts, predicted and measured](docs/figures/real/learning.png)
+
+The encoder collects data, scores runs and triggers the safety stops. The controller never uses it to steer.
+
+## What went wrong
+
+The best debugging problem was a jolt that looked like friction. With a weight bolted on, the arm would slow partway up and then the current would jump. In one sweep the speed fell to 82% of target while the current rose by 44 mA. A loose wire would have lowered the current too, so something mechanical was resisting the arm.
+
+Friction at one spot should catch the arm at the same angle every time. This jolt came at 51° with 21.6 g and at 38° with 38.0 g, and never with the bare arm. The load was setting it off, which pointed to something slipping. Every test began by pressing the arm against its lower stop. If the arm had some play on the shaft, that press would push it one way and gravity would snap it back during the next lift.
+
+So I ran four lifts in a row without pressing in between. Only the first one jolted:
+
+![Jolt angle against weight, and motor current over four lifts before and after the repair](docs/figures/real/hub.png)
+
+The arm was slipping on the motor shaft, and securing it properly fixed the jolt. [What went wrong](docs/what-went-wrong.md) has the full story, along with a driver that [ignored short pulses](docs/what-went-wrong.md#the-driver-that-ignored-short-pulses), a [0.09 V offset with the wrong sign](docs/what-went-wrong.md#the-voltage-offset-with-the-wrong-sign) that drove the arm into its stop, and a motor that [heated up nearly three times faster than I guessed](docs/what-went-wrong.md#the-motor-that-heated-up-faster-than-i-guessed).
+
+## The electronics
+
+![The finished machine: the motor and arm, the weight on its stand, and the electronics](docs/figures/machine.jpg)
+
+A BTS7960 drives the 12 V, 130 RPM gearmotor. An INA240A2 reads its current across a 0.1 Ω shunt, and an Arduino Nano runs the controller every 5 ms.
+
+![Wiring diagram: 12 V adapter, motor driver, current sensor, motor with encoder, and Arduino Nano](docs/figures/wiring.svg)
+
+To try the analysis on my recordings, set `DATA` to `"real"` in `matlab/main_motorarm.m` and run it. No toolboxes are needed. [Run it yourself](docs/run-it.md) covers the electronics, safety limits and bench tests.
+
+## Why it matters
+
+Encoders are cheap, and robots will keep using them. A model is cheaper still: it suits motors that would never justify an encoder but would benefit from steadier motion, like a conveyor roller as boxes land on it or a small pump working against changing pressure. It can also run alongside an encoder as a second opinion. If the measurements stop matching the model, something is wrong, whether a failed sensor, a jammed gear or an unexpected collision, and the robot can stop before the damage spreads.
 
 Still, the greatest value of a model like this is where the project began: testing digitally, where thousands of failures cost nothing but compute and time.
 
-## Files
+## More graphs
 
-`main_motorarm.m` runs each analysis in order, and `motorarm_config.m` contains every design parameter. The remaining files are grouped by function:
+Graphs I made along the way that didn't fit the story.
 
-| Folder | What is in it |
+<details>
+<summary><b>Show them</b></summary>
+
+### From the real arm
+
+**The jolt, up close.** 26.9 g at 90°/s. The first lift after pressing on the stop jolts near 50°, and the next three don't.
+
+![Motor current against angle for four lifts in a row, with a jolt on the first](docs/figures/real/first_lift_catch.png)
+
+### From the simulated arm
+
+I made all of these before running the real arm.
+
+![Animation of the arm picking up a weight and setting it down](docs/figures/pickup_and_dropoff.gif)
+
+**Predicting weights it had never seen**
+
+![Simulated current and voltage for three weights left out of the fit](docs/figures/1_prediction.png)
+
+**Picking up 46 g from each stand**
+
+![Simulated arm speed during a pickup from each of the three stands](docs/figures/6_pickup_from_each_stand.png)
+
+**Sensing a weight, heavier weights, one full swing, and warming up**
+
+![Four simulated graphs](docs/figures/extra/four_simulated_graphs.png)
+
+**Small versions I drew for my portfolio**
+
+| Pickup | Drop-off | Prediction |
+|---|---|---|
+| ![Simulated pickup](docs/figures/extra/sim_pickup.png) | ![Simulated drop-off](docs/figures/extra/sim_drop.png) | ![Simulated current prediction](docs/figures/extra/sim_prediction.png) |
+
+| Three stands | Tracking the angle with no encoder |
 |---|---|
-| `model/` | The equations above, one function per term. `predict_drive.m` puts them together |
-| `bench/` | `load_tests.m` reads the test data and `fit_motor.m` identifies the motor in five steps |
-| `twin/` | The Kalman filter and weight-based controller, intended to run on a Nano. `twin_step.m` is one 5 ms update |
-| `reflex/` | The current-only controller, which does not estimate the weight |
-| `simulation/` | The simulated rig and its synthetic bench tests. The fitted model never reads `hidden_motor.m` |
-| `results/` | One file per result: runs the test, prints the values and draws the figure |
-| `plotting/` | Shared figure style |
+| ![Simulated pickups from three stands](docs/figures/extra/sim_stands.png) | ![Simulated angle tracking](docs/figures/extra/sim_tracking.png) |
 
-
-## Loading real data
-
-1. Save each test in `data/real` as a CSV with the columns `t_s, V_cmd, i_A, enc_count`. Counts start at zero on the lower stop. Positive means lifting. Log every 5 ms over USB, except the heating test (once a second).
-2. Copy `manifest_template.csv` to `manifest.csv` and list your files and the weights you used.
-3. In `main_motorarm.m`, set `DATA = "real"`. It fits the motor and reports the prediction error on the tests marked `check`.
-
-`V_cmd` should be the voltage that reaches the motor: duty cycle times the measured supply voltage.
-
-## Bench tests
-
-| Test | Setup | What to do | Gives |
-|---|---|---|---|
-| `stall` | Arm on the lower stop | -0.6, -1.0, -1.5, -2.0, -2.5 V, 0.8 s each | $R_0$, $V_d$ |
-| `noload` | Arm removed | 2 to 12 V in 2 V steps, both directions, 1 s each | $K$, $T_c$, $b$ |
-| `step` | Arm removed | Ramp 0 to 6 V over 0.3 s, hold 0.15 s, off 0.3 s, 10 times | $J_r$ |
-| `warm` (optional) | Arm on the lower stop | -2.5 V for 15 min | Heating |
-| `sweep` | Arm on, 0, 20 and 40 g bolted at 100 mm | Steady 60 and 120 deg/s up and down, using the encoder | $\mu_{up}$, $\mu_{dn}$ |
-
-- Zero the current sensor with the motor off before every test.
-- Never stall the motor above 2.5 V. At 12 V a stall draws over 1 A and can damage the gearbox.
-- Keep at least two weight combinations out of the fit and mark them `check`. Those give the headline accuracy.
+</details>
